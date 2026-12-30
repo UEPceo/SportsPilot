@@ -117,14 +117,12 @@ pub fn authorize_with_portfolio(
     config: RiskConfig,
     portfolio: PortfolioAuthorization<'_>,
 ) -> EngineResult<RiskDecision> {
-    if portfolio.drawdown_guard.is_some_and(|guard| guard.is_tripped().unwrap_or(true)) {
-        return Ok(RiskDecision::Rejected {
-            reason: "drawdown_circuit_breaker",
-        });
-    }
     if let Some(guard) = portfolio.drawdown_guard {
-        // Preserve invalid guard state as an error rather than silently accepting it.
-        guard.drawdown_fraction()?;
+        if guard.is_tripped()? {
+            return Ok(RiskDecision::Rejected {
+                reason: "drawdown_circuit_breaker",
+            });
+        }
     }
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {

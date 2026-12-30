@@ -1,0 +1,2 @@
+# Validation methodology
+Use chronological train/test boundaries, rolling or expanding walk-forward evaluation, strict feature-availability timestamps and immutable dataset snapshots. Report Brier, log loss, calibration by segment, ROI/yield with uncertainty, drawdown, CLV where a valid close is available, sample sizes and cost sensitivity. Do not shuffle time series or use future information. Synthetic fixtures validate software behavior only and are not evidence of predictive skill or profitability.

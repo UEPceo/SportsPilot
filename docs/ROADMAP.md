@@ -21,7 +21,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Guard de drawdown peak-to-current con validación de equity y umbral; circuit breaker determinista.
 - [x] Límites de exposición por grupos de riesgo explícitos; el motor no infiere correlaciones.
 - [ ] Catálogo/versionado de buckets y límites de concentración multi-bucket.
-- [ ] Límites por ventana temporal y rachas; política de reset/rearme del circuit breaker.
+- [x] Límites por ventana temporal, pérdida realizada acumulada y rachas mediante snapshot validado; snapshots obsoletos bloquean nuevas apuestas.
+- [ ] Política persistente de reset/rearme manual del circuit breaker.
 - [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
 
 ## P3 — Persistencia, ledger y reconciliación

@@ -9,7 +9,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Rust CI | TESTED | `cargo fmt`, Clippy with warnings denied, and workspace tests passed on branch head `f9514c4` |
 | Android build | TESTED | `gradle assembleDebug` passed on branch head `f9514c4`; this is a build check, not runtime validation |
 | Python research | PARTIAL | Brier metric and chronological split exist; CI Ruff currently fails on import ordering, pytest was skipped |
-| Rust risk/portfolio/PAPER | PARTIAL | Kelly gate, drawdown circuit breaker and explicit risk-bucket exposure cap; read-only authorization is not an atomic reservation and PAPER remains in-memory |
+| Rust risk/portfolio/PAPER | PARTIAL | Kelly gate, drawdown circuit breaker, explicit risk-bucket cap and snapshot-driven temporal stake/loss/streak guards; no durable reservation or persistent breaker state yet |
 | Ledger/reconciliation/learner | PARTIAL | In-memory reference primitives; persistence and settlement integration pending |
 | Android | PARTIAL | Native Compose shell; runtime, navigation and data binding pending |
 | Bwin data | BLOCKED | No authorized feed verified |

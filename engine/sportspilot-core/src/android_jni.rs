@@ -3,6 +3,9 @@ use jni::objects::{JClass, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 
+// JNI requires one exported ABI symbol. Keep the lint exception scoped to this
+// function; this adapter contains no unsafe blocks.
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "system" fn Java_com_sportspilot_app_RustEngine_evaluate(
     mut env: JNIEnv,

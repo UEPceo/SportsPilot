@@ -1,7 +1,11 @@
 from __future__ import annotations
+
 import pandas as pd
 
-def chronological_split(frame: pd.DataFrame, timestamp_column: str, test_fraction: float = 0.2) -> tuple[pd.DataFrame, pd.DataFrame]:
+
+def chronological_split(
+    frame: pd.DataFrame, timestamp_column: str, test_fraction: float = 0.2
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Split by timestamp without shuffling; invalid timestamps are rejected."""
     if timestamp_column not in frame:
         raise ValueError(f"missing timestamp column: {timestamp_column}")
@@ -13,5 +17,5 @@ def chronological_split(frame: pd.DataFrame, timestamp_column: str, test_fractio
     ordered = frame.assign(_sp_ts=timestamps).sort_values("_sp_ts", kind="stable")
     if len(ordered) < 2:
         raise ValueError("at least two observations are required")
-    cut = max(1, min(len(ordered)-1, int(len(ordered)*(1-test_fraction))))
+    cut = max(1, min(len(ordered) - 1, int(len(ordered) * (1 - test_fraction))))
     return ordered.iloc[:cut].drop(columns="_sp_ts"), ordered.iloc[cut:].drop(columns="_sp_ts")

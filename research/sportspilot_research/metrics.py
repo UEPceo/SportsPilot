@@ -1,5 +1,7 @@
 from __future__ import annotations
+
 import numpy as np
+
 
 def brier_score(probabilities: list[float], outcomes: list[int]) -> float:
     p = np.asarray(probabilities, dtype=float)

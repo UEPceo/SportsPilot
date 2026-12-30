@@ -5,15 +5,15 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P0 — Fundamentos y calidad de ingeniería
 - [x] Repositorio, workspace Rust, app Android Compose, paquete Python y definición CI.
-- [x] Compilación Android y validaciones Rust verificadas en CI en la revisión actual.
-- [ ] Corregir lint Python y conseguir CI completamente verde.
+- [ ] CI completamente verde para el último commit; validar Rust, Python y Android tras los cambios recientes.
+- [ ] Confirmar lint Python y conseguir CI completamente verde.
 - [ ] Añadir wrapper Gradle reproducible y controles de dependencias/seguridad.
 
 ## P1 — Núcleo cuantitativo
 - [x] Validación de cuotas decimales, probabilidad implícita, overround y no-vig proporcional.
 - [x] EV bruto/neto, probabilidad conservadora y gates de Kelly fraccional.
 - [ ] Ampliar pruebas de propiedades, redondeo, odds inválidas, mercados incompletos y no-vig alternativo.
-- [ ] Añadir cálculo de edge con incertidumbre y controles de frescura/identidad de cotización.
+- [x] Primitiva Rust de edge conservador con incertidumbre y controles de frescura/identidad; falta validación con datos deportivos.
 
 ## P2 — Risk Engine y portfolio
 - [x] Primitivas iniciales de exposición, stake y límites.

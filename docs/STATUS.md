@@ -16,4 +16,4 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Continuous PAPER | DESIGNED | No validated end-to-end feed/model/runtime |
 | LIVE | BLOCKED | Deliberately unavailable |
 
-Latest CI run `52862184773`: Python passed; Rust failed one existing ledger test because it asserted that a rejected duplicate debit had reduced balance after a zero-return settlement. The test is corrected to assert no mutation immediately after duplicate rejection. Android was still running when recorded. No profitability or end-to-end operation is claimed.
+Latest completed CI run `52862184773` (commit `5b1b22d`) failed Rust on a ledger test assertion; Python passed and Android status was still running at the last inspection. The faulty assertion was corrected in commit `2934d16`; a further decision-review change is in `642f328`. No Actions run has yet been returned for those two commits, so their CI status is UNVERIFIED. No profitability or end-to-end operation is claimed.

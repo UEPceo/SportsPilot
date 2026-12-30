@@ -1,6 +1,5 @@
 import pandas as pd
 import pytest
-
 from sportspilot_research.temporal import chronological_split
 
 

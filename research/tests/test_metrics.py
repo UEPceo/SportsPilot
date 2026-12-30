@@ -1,5 +1,4 @@
 import pytest
-
 from sportspilot_research.metrics import brier_score
 
 

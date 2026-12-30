@@ -33,9 +33,11 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
 - [x] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
+- [x] Bwin Sports API V2 read-only client (pendiente autorización y credenciales para conectividad real).
+- [ ] Prueba de canary real con partner AccessId/AccessIdToken.
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
-- [ ] Normalización de deportes, competiciones, eventos, participantes y mercados.
-- [ ] Captura de cuotas históricas, timestamps de origen/recepción y medición de latencia.
+- [ ] Normalización completa de deportes, competiciones, eventos, participantes y mercados.
+- [ ] Captura persistente de cuotas históricas, timestamps de origen/recepción y medición de latencia.
 - [ ] Evaluación de viabilidad Bwin; no scraping ni automatización no autorizada.
 
 ## P5 — Modelos y Value Engine

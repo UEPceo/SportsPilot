@@ -5,7 +5,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P0 — Fundamentos y calidad de ingeniería
 - [x] Repositorio, workspace Rust, app Android Compose, paquete Python y definición CI.
-- [ ] CI completamente verde para el último commit; validar Rust, Python y Android tras los cambios recientes.
+- [ ] CI completamente verde para el último commit; validar Rust, Python, Room y empaquetado JNI Android.
 - [ ] Confirmar lint Python y conseguir CI completamente verde.
 - [ ] Añadir wrapper Gradle reproducible y controles de dependencias/seguridad.
 
@@ -35,7 +35,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
 - [x] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
 - [x] Bwin Sports API V2 read-only client en Python y Android, con autorización explícita y credenciales cifradas en Android Keystore.
-- [x] Sincronización manual inicial de deportes, eventos, mercados y selecciones con cuota (solo memoria; sin feed continuo).
+- [x] Sincronización manual y periódica de deportes, eventos, mercados y selecciones con cuota, persistida en Room; WorkManager no es tiempo real.
 - [ ] Prueba de canary real con partner AccessId/AccessIdToken.
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización completa de deportes, competiciones, eventos, participantes y mercados.
@@ -53,7 +53,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P6 — PAPER end-to-end
 - [x] Gate Android de calidad de cuota: identidad, odds, suspensión, timestamps futuros y frescura.
-- [ ] FFI Rust↔Kotlin para invocar Strategy/Value/Risk reales desde Android; hasta entonces no se crean apuestas PAPER.
+- [x] Contrato JSON versionado y puente JNI Rust↔Kotlin para invocar Strategy/Value/Risk; pendiente integrar registry de modelos y ledger PAPER persistente.
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
 - [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
 - [ ] Persistencia, notificaciones, ledger y reconciliación integrados.
@@ -74,9 +74,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Ingesta Bwin persistente con WorkManager periódico (mínimo 15 minutos), ejecución única manual, restricciones de conectividad y backoff.
 - [x] Estado de paginación persistido por deporte; reanudación de páginas incompletas tras reinicio/proceso eliminado.
 - [ ] Sesión de ingesta de baja latencia en primer plano mediante foreground service, sujeta a restricciones Android y autorización del usuario.
-- [ ] FFI Rust↔Kotlin con contratos y pruebas.
+- [x] FFI Rust↔Kotlin con contrato JSON, JNI, compilación nativa arm64-v8a/x86_64 y tests Rust; falta smoke test en dispositivo.
 - [ ] Recuperación tras reinicio, conectividad intermitente y procesos eliminados.
-- [ ] Integración Rust↔Kotlin mediante FFI con contratos y pruebas.
+- [x] Integración Rust↔Kotlin mediante FFI con contrato y evaluación Rust; falta su conexión a un modelo validado y al ciclo PAPER duradero.
 - [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.
 
 ## P9 — Validación competitiva y LIVE readiness
@@ -86,4 +86,4 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] LIVE solo tras autorización expresa y cumplimiento independiente de todos los gates.
 
 ## Orden de ejecución
-Cerrar P0/CI; endurecer P1/P2; implementar persistencia P3; integrar el ciclo PAPER P6; construir datos/modelos con evidencia; después completar Android/FFI y validación. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.
+Cerrar P0/CI y verificar empaquetado JNI; construir registry de modelos y predicciones versionadas; después integrar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.

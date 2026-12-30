@@ -16,8 +16,8 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
 | Ledger/reconciliation | PARTIAL | In-memory ledger; Room provider-data persistence exists, but betting ledger, settlement and balance reconciliation remain pending |
 | Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
-| Android runtime | PARTIAL | Compose shell, WorkManager ingestion and persistent Bwin data; Rust FFI, foreground low-latency session and full PAPER lifecycle pending |
+| Android runtime | PARTIAL | Compose shell, WorkManager ingestion, Room data and JNI gateway; model registry, durable PAPER lifecycle and foreground low-latency session pending |
 | Continuous PAPER | BLOCKED | Background quote ingestion is scheduled, but no validated sport model or Rust FFI risk authorization; no simulated bets are created |
 | LIVE | BLOCKED | Deliberately unavailable |
 
-The Android Bwin setup and persistent scheduled ingestion are implemented but not validated against an authorized account. WorkManager's periodic interval is at least 15 minutes; this is not a real-time feed. No real Bwin requests, live odds, end-to-end PAPER betting flow or profitability are claimed.
+The Android Bwin setup, persistent scheduled ingestion and initial Rust JNI boundary are implemented but not validated against an authorized Bwin account or physical Android device. WorkManager's periodic interval is at least 15 minutes; this is not a real-time feed. No real Bwin requests, live odds, end-to-end PAPER betting flow or profitability are claimed.

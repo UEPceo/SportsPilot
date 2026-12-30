@@ -129,12 +129,10 @@ pub fn authorize_with_portfolio(
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {
         if !portfolio.exposure.can_add_with_risk_group(
-            portfolio.event,
-            portfolio.sport,
-            portfolio.market,
-            portfolio.bookmaker,
-            portfolio.risk_group,
-            stake,
+            crate::portfolio::ExposureProposal {
+                event: portfolio.event, sport: portfolio.sport, market: portfolio.market,
+                bookmaker: portfolio.bookmaker, risk_group: portfolio.risk_group, stake,
+            },
             portfolio.limits,
         )? {
             return Ok(RiskDecision::Rejected {

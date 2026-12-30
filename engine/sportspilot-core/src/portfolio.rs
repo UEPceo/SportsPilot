@@ -29,6 +29,16 @@ impl PortfolioLimits {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ExposureProposal<'a> {
+    pub event: &'a str,
+    pub sport: &'a str,
+    pub market: &'a str,
+    pub bookmaker: &'a str,
+    pub risk_group: &'a str,
+    pub stake: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Exposure {
     pub total: f64,
@@ -143,13 +153,23 @@ impl Exposure {
     }
 
     pub fn can_add_with_risk_group(
-        &self, event: &str, sport: &str, market: &str, bookmaker: &str,
-        risk_group: &str, stake: f64, limits: PortfolioLimits,
+        &self,
+        proposal: ExposureProposal<'_>,
+        limits: PortfolioLimits,
     ) -> EngineResult<bool> {
-        if risk_group.trim().is_empty() { return Err(EngineError::InvalidStake); }
-        if !self.can_add(event, sport, market, bookmaker, stake, limits)? { return Ok(false); }
-        let proposed = self.risk_group_exposure(risk_group) + stake;
-        if !proposed.is_finite() { return Err(EngineError::InvalidStake); }
+        if proposal.risk_group.trim().is_empty() {
+            return Err(EngineError::InvalidStake);
+        }
+        if !self.can_add(
+            proposal.event, proposal.sport, proposal.market, proposal.bookmaker,
+            proposal.stake, limits,
+        )? {
+            return Ok(false);
+        }
+        let proposed = self.risk_group_exposure(proposal.risk_group) + proposal.stake;
+        if !proposed.is_finite() {
+            return Err(EngineError::InvalidStake);
+        }
         Ok(proposed <= limits.max_risk_group)
     }
 
@@ -208,8 +228,8 @@ mod tests {
         let mut exposure = Exposure::default();
         exposure.add_with_risk_group("e1","football","winner","a","same-match",25.0).unwrap();
         assert_eq!(exposure.risk_group_exposure("same-match"),25.0);
-        assert!(!exposure.can_add_with_risk_group("e2","football","handicap","b","same-match",25.0,limits()).unwrap());
-        assert!(exposure.can_add_with_risk_group("e2","football","handicap","b","independent",25.0,limits()).unwrap());
+        assert!(!exposure.can_add_with_risk_group(ExposureProposal { event:"e2", sport:"football", market:"handicap", bookmaker:"b", risk_group:"same-match", stake:25.0 },limits()).unwrap());
+        assert!(exposure.can_add_with_risk_group(ExposureProposal { event:"e2", sport:"football", market:"handicap", bookmaker:"b", risk_group:"independent", stake:25.0 },limits()).unwrap());
     }
 
     #[test]

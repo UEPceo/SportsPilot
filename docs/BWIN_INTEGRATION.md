@@ -39,7 +39,7 @@ The Python read-only client is sportspilot_research.bwin.BwinSportsApi. It reads
 - SPORTSPILOT_BWIN_TIMEOUT_SECONDS (default 10)
 - SPORTSPILOT_BWIN_AUTHORIZED=true only after written approval and terms review.
 
-Keep credentials in Android Keystore-backed secret storage or a secure runtime secret store; never commit them, put them in logs, test fixtures or the Android source tree. Do not send credentials to a third-party proxy. The current research client is not yet wired to Android Keystore or a persistent ingestion service.
+The Android app now provides a Bwin setup card. It stores AccessId and AccessIdToken encrypted with AES-GCM using an Android Keystore key, and requires an explicit confirmation that written Entain approval covers the intended use. The Android client performs a manual one-shot discovery of sports and current fixtures/markets/selections. The Python research client remains separately configurable via environment variables. Never commit credentials, put them in logs or test fixtures, or send them to a third-party proxy.
 
 ## Operational constraints implemented
 

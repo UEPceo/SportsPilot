@@ -33,7 +33,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
 - [x] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
-- [x] Bwin Sports API V2 read-only client (pendiente autorización y credenciales para conectividad real).
+- [x] Bwin Sports API V2 read-only client en Python y Android, con autorización explícita y credenciales cifradas en Android Keystore.
+- [x] Sincronización manual inicial de deportes, eventos, mercados y selecciones con cuota (solo memoria; sin feed continuo).
 - [ ] Prueba de canary real con partner AccessId/AccessIdToken.
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización completa de deportes, competiciones, eventos, participantes y mercados.
@@ -65,7 +66,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P8 — Runtime Android e integración
 - [x] Shell nativo Compose.
-- [ ] Runtime continuo compatible con límites Android, WorkManager/foreground según caso.
+- [ ] Runtime continuo compatible con límites Android, WorkManager/foreground según caso; Bwin todavía requiere polling durable y recuperación.
 - [ ] Recuperación tras reinicio, conectividad intermitente y procesos eliminados.
 - [ ] Integración Rust↔Kotlin mediante FFI con contratos y pruebas.
 - [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.

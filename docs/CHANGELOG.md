@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Added official Bwin/Entain Sports API V2 read-only clients for Python research and Android runtime.
+- Added Android Keystore AES-GCM credential storage, explicit partner-approval gate and manual current-offer sync.
+- Added provider-neutral Bwin event/market/selection normalization with received-at provenance; no provider quote timestamp is fabricated.
+- Live connectivity remains blocked pending Entain written approval and account-issued AccessId/AccessIdToken.
 - Added log loss, calibration bins and expected calibration error alongside Brier score.
 - Added reconciled closed-prediction dataset, segmented evaluation and evidence-backed decision review integration.
 - Added deterministic bootstrap quality gates for minimum sample, calibration and net yield.

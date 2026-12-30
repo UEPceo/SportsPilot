@@ -8,7 +8,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Rust probability/value | IMPLEMENTED | Odds, overround, no-vig, EV and conservative probability |
 | Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models or live feed |
 | Python match diagnostic | PARTIAL | As-of feature filtering, source provenance, stale/future/late exclusion, missing-field and conflict reporting; no provider clients or persistence |
-| Bwin Sports API V2 | PARTIAL | Official read-only REST client, authorization gate, request pacing, cursor and Full/Delta cache semantics; not connected until partner approval/credentials |
+| Bwin Sports API V2 | PARTIAL | Python + Android read-only clients; Android Keystore credential storage, explicit approval gate, request pacing, cursor and Full/Delta in-memory cache; no approved account credentials or real API validation |
 | Python decision review | PARTIAL | Evidence-backed multi-label review, now connected to closed-prediction research records; not connected to persisted PAPER bets |
 | Python quantitative metrics | PARTIAL | Brier, log loss, calibration bins and ECE; no real-data calibration evidence |
 | Segmented learner | PARTIAL | Reconciled closed records segmented by sport, market, model and version; no persistent dataset or training pipeline |
@@ -20,4 +20,4 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Continuous PAPER | DESIGNED | No validated end-to-end feed/model/runtime |
 | LIVE | BLOCKED | Deliberately unavailable |
 
-The Bwin connector code has not been validated against an authorized account. No real Bwin requests, live odds, end-to-end PAPER flow or profitability are claimed.
+The Android Bwin setup and one-shot sync are implemented but not validated against an authorized account. No real Bwin requests, live odds, continuous ingestion, end-to-end PAPER flow or profitability are claimed.

@@ -1,18 +1,10 @@
 package com.sportspilot.app
 
 /**
- * Application-level adapter: freshness is checked locally, then all value and
- * stake sizing decisions are delegated to Rust. It never creates a PAPER bet.
+ * Resolves the prediction from the durable approved registry before invoking
+ * Rust. Callers cannot inject a free-form probability or an eligibility boolean.
+ * This remains an evaluation only: it does not reserve exposure or create a bet.
  */
-data class ValidatedPrediction(
-    val modelId: String,
-    val modelVersion: String,
-    val eligible: Boolean,
-    val probability: Double,
-    val standardError: Double,
-    val uncertaintyZ: Double
-)
-
 data class RustRiskConfiguration(
     val bankroll: Double,
     val currentExposure: Double,
@@ -32,10 +24,11 @@ sealed interface GatewayResult {
 }
 
 object RustEvaluationGateway {
-    fun evaluate(
+    suspend fun evaluate(
+        dao: SportsPilotDao,
         quote: CurrentQuoteRecord,
         sport: String,
-        prediction: ValidatedPrediction,
+        predictionId: String,
         risk: RustRiskConfiguration,
         nowMs: Long,
         maxQuoteAgeMs: Long
@@ -46,17 +39,26 @@ object RustEvaluationGateway {
                 (quoteGate as PaperQuoteGateResult.Rejected).reason
             )
         }
-        if (!prediction.eligible) return GatewayResult.Rejected("model_not_eligible")
+        val prediction = dao.eligiblePrediction(predictionId)
+            ?: return GatewayResult.Rejected("prediction_or_model_not_approved")
+        if (prediction.quoteKey != quote.quoteKey ||
+            prediction.eventId != quote.fixtureId ||
+            prediction.sportId != sport ||
+            prediction.marketId != quote.marketId ||
+            prediction.selectionId != quote.selectionId ||
+            prediction.createdAtMs > nowMs
+        ) return GatewayResult.Rejected("prediction_quote_scope_mismatch")
+
         return try {
             val request = RustEvaluationRequest(
-                eventId = quote.fixtureId,
-                sport = sport,
-                marketId = quote.marketId,
-                selectionId = quote.selectionId,
-                bookmakerId = "bwin",
+                eventId = prediction.eventId,
+                sport = prediction.sportId,
+                marketId = prediction.marketId,
+                selectionId = prediction.selectionId,
+                bookmakerId = prediction.bookmakerId,
                 modelId = prediction.modelId,
                 modelVersion = prediction.modelVersion,
-                modelEligible = prediction.eligible,
+                modelEligible = true,
                 probability = prediction.probability,
                 probabilityStandardError = prediction.standardError,
                 uncertaintyZ = prediction.uncertaintyZ,
@@ -75,7 +77,9 @@ object RustEvaluationGateway {
                 maxTotalExposureFraction = risk.maxTotalExposureFraction,
                 marketOpen = quote.isOpen
             )
-            GatewayResult.Evaluated(RustEvaluationResponse.parse(RustEngine.evaluate(request.toJson())))
+            GatewayResult.Evaluated(
+                RustEvaluationResponse.parse(RustEngine.evaluate(request.toJson()))
+            )
         } catch (_: UnsatisfiedLinkError) {
             GatewayResult.NativeEngineUnavailable
         } catch (_: Exception) {

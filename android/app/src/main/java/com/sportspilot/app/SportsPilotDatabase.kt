@@ -91,6 +91,75 @@ interface SportsPilotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSyncState(record: ProviderSyncState)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertModel(record: ModelRegistryRecord)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPrediction(record: PredictionRecord)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertFeatureSnapshot(record: FeatureSnapshotRecord): Long
+
+    @Query("SELECT * FROM feature_snapshots WHERE snapshotSha256 = :snapshotSha256 LIMIT 1")
+    suspend fun featureSnapshot(snapshotSha256: String): FeatureSnapshotRecord?
+
+    @Query("SELECT * FROM model_registry WHERE modelId = :modelId AND modelVersion = :modelVersion LIMIT 1")
+    suspend fun model(modelId: String, modelVersion: String): ModelRegistryRecord?
+
+    @Query("SELECT * FROM current_quotes WHERE quoteKey = :quoteKey LIMIT 1")
+    suspend fun quote(quoteKey: String): CurrentQuoteRecord?
+
+    @Query(
+        """SELECT p.* FROM predictions p
+           INNER JOIN model_registry m
+             ON m.modelId = p.modelId AND m.modelVersion = p.modelVersion
+           INNER JOIN feature_snapshots fs
+             ON fs.snapshotSha256 = p.featureSnapshotSha256
+           WHERE p.predictionId = :predictionId
+             AND fs.eventId = p.eventId
+             AND fs.sportId = p.sportId
+             AND fs.marketId = p.marketId
+             AND fs.asOfMs <= p.createdAtMs
+             AND m.status = 'approved'
+             AND m.approvedAtMs IS NOT NULL
+             AND m.approvedAtMs <= p.createdAtMs"""
+    )
+    suspend fun eligiblePrediction(predictionId: String): PredictionRecord?
+
+    @Query(
+        """UPDATE model_registry SET status = 'approved', approvedAtMs = :approvedAtMs
+           WHERE modelId = :modelId AND modelVersion = :modelVersion
+             AND status = 'candidate' AND approvedAtMs IS NULL"""
+    )
+    suspend fun approveCandidate(modelId: String, modelVersion: String, approvedAtMs: Long): Int
+
+    @Query(
+        """UPDATE model_registry SET status = 'revoked', revokedAtMs = :revokedAtMs
+           WHERE modelId = :modelId AND modelVersion = :modelVersion
+             AND status = 'approved'"""
+    )
+    suspend fun revokeApproved(modelId: String, modelVersion: String, revokedAtMs: Long): Int
+
+    @Transaction
+    suspend fun insertPredictionIfApproved(record: PredictionRecord): Boolean {
+        val model = model(record.modelId, record.modelVersion) ?: return false
+        if (model.status != ModelRegistryRepository.STATUS_APPROVED ||
+            model.approvedAtMs == null || model.approvedAtMs > record.createdAtMs ||
+            model.sportId != record.sportId || model.marketId != record.marketId ||
+            model.trainedThroughMs >= record.createdAtMs
+        ) return false
+        val quote = quote(record.quoteKey) ?: return false
+        if (quote.fixtureId != record.eventId || quote.marketId != record.marketId ||
+            quote.selectionId != record.selectionId || !quote.isOpen
+        ) return false
+        val snapshot = featureSnapshot(record.featureSnapshotSha256) ?: return false
+        if (snapshot.eventId != record.eventId || snapshot.sportId != record.sportId ||
+            snapshot.marketId != record.marketId || snapshot.asOfMs > record.createdAtMs
+        ) return false
+        insertPrediction(record)
+        return true
+    }
+
     @Query("SELECT * FROM provider_sync_state WHERE sportId = :sportId LIMIT 1")
     suspend fun syncState(sportId: String): ProviderSyncState?
 
@@ -134,9 +203,12 @@ interface SportsPilotDao {
         MarketRecord::class,
         CurrentQuoteRecord::class,
         QuoteSnapshotRecord::class,
-        ProviderSyncState::class
+        ProviderSyncState::class,
+        ModelRegistryRecord::class,
+        FeatureSnapshotRecord::class,
+        PredictionRecord::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class SportsPilotDatabase : RoomDatabase() {
@@ -151,7 +223,10 @@ abstract class SportsPilotDatabase : RoomDatabase() {
                     context.applicationContext,
                     SportsPilotDatabase::class.java,
                     "sportspilot.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
     }
 }

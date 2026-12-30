@@ -5,7 +5,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P0 — Fundamentos y calidad de ingeniería
 - [x] Repositorio, workspace Rust, app Android Compose, paquete Python y definición CI.
-- [ ] CI completamente verde para el último commit; validar Rust, Python, Room y empaquetado JNI Android.
+- [ ] CI completamente verde para el último commit; validar Rust, Python, Room, migraciones y empaquetado JNI Android.
 - [ ] Confirmar lint Python y conseguir CI completamente verde.
 - [ ] Añadir wrapper Gradle reproducible y controles de dependencias/seguridad.
 
@@ -27,7 +27,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P3 — Persistencia, ledger y reconciliación
 - [x] Room schema v1, DAO y transacciones para catálogo deportivo, eventos, mercados, cuotas actuales, snapshots y estado de sincronización.
+- [x] Room schema v2 y migración 1→2 para registro de modelos y predicciones.
 - [x] Idempotencia de snapshots por contenido y hora de captura; cuotas actuales con clave estable por selección.
+- [x] Persistencia de snapshots de features con payload, fuentes, timestamps as-of y digest SHA-256; predicciones vinculadas por foreign key a modelo/version, snapshot y quote key, con comprobación transaccional.
 - [ ] Ledger append-only, idempotencia durable y atomicidad stake/liquidación.
 - [ ] Reconciliación de balance, estados huérfanos y recuperación tras cierre abrupto.
 
@@ -48,13 +50,16 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Baselines por deporte/mercado y modelos predictivos versionados.
 - [x] Estrategia competitiva con evaluación conservadora y ranking por net EV (primitiva Rust inicial implementada).
 - [x] Métricas Brier, log loss, bins de calibración y ECE.
+- [x] Registro persistente de modelos/versiones, gates OOS, calibración y yield neto; promoción explícita y revocación.
+- [x] Persistencia de predicciones con procedencia de modelo y hash del snapshot de features.
+- [ ] Generador de predicciones y feature store con datos deportivos autorizados.
 - [ ] Calibración entrenada, incertidumbre predictiva y detección de drift con datos reales.
-- [ ] Registro persistente de predicción con snapshot de datos, modelo y cuota usados.
 
 ## P6 — PAPER end-to-end
 - [x] Gate Android de calidad de cuota: identidad, odds, suspensión, timestamps futuros y frescura.
-- [x] Contrato JSON versionado y puente JNI Rust↔Kotlin para invocar Strategy/Value/Risk; pendiente integrar registry de modelos y ledger PAPER persistente.
+- [x] Contrato JSON versionado y puente JNI Rust↔Kotlin para invocar Strategy/Value/Risk; gateway resuelve predicción desde el registro aprobado.
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
+- [ ] Reserva atómica de portfolio y ledger persistente antes de aceptar apuestas simultáneas.
 - [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
 - [ ] Persistencia, notificaciones, ledger y reconciliación integrados.
 - [ ] Pruebas end-to-end deterministas con fixtures sintéticos etiquetados.
@@ -64,7 +69,6 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Evaluación segmentada por deporte, mercado, modelo y versión.
 - [x] Gate de calidad con muestra mínima, calibración y bootstrap de yield neto.
 - [x] Comparación paired OOS de challenger/incumbent con cohorte y outcomes idénticos.
-- [x] Revisión de decisiones cerradas integrada en el dataset; no reconciliadas excluidas del aprendizaje.
 - [ ] Walk-forward/OOS completo, CLV y análisis por segmento sobre datos reales.
 - [ ] Detección de drift, promoción conectada a un registry persistente y rollback.
 - [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops en pipelines productivos.
@@ -86,4 +90,4 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] LIVE solo tras autorización expresa y cumplimiento independiente de todos los gates.
 
 ## Orden de ejecución
-Cerrar P0/CI y verificar empaquetado JNI; construir registry de modelos y predicciones versionadas; después integrar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.
+Validar CI y migración Room v2; construir el generador de predicciones/feature store con fuentes autorizadas; después implementar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.

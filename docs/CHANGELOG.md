@@ -16,3 +16,12 @@
 - Added Rust quantitative primitives, Android Compose shell, Python research package and CI workflow.
 - Added architecture and status documentation.
 - No external data integration, real-money execution or profitability claims.
+
+
+## Unreleased — model registry and prediction provenance
+- Added Room v2 model registry with immutable model/version identity, explicit approval/revocation and out-of-sample/calibration/net-yield gates.
+- Added persisted feature snapshots with source provenance, as-of timestamps, SHA-256 integrity and idempotent storage.
+- Added prediction persistence tied to approved model versions, feature snapshots and exact quote identity; the database transaction rechecks all references.
+- Changed the Rust evaluation gateway to load approved persisted predictions instead of accepting caller-supplied probabilities or eligibility flags.
+- Added approval-policy and feature-snapshot integrity tests; CI now runs Android unit tests before packaging.
+- No model has been registered or approved; no prediction generator, live Bwin account, PAPER ledger or LIVE execution is claimed.

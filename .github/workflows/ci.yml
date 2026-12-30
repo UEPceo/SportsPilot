@@ -49,4 +49,4 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
       - run: cargo install cargo-ndk --locked
-      - run: gradle assembleDebug
+      - run: gradle testDebugUnitTest assembleDebug

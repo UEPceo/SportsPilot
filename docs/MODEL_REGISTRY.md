@@ -18,7 +18,7 @@ These are initial conservative engineering defaults, not proof of profitability.
 Every persisted prediction is tied to:
 - Exact model ID and immutable version.
 - A separately persisted feature snapshot containing the feature payload, source IDs, event/sport/market scope and as-of/capture timestamps. The SHA-256 digest is computed from length-prefixed provenance and payload fields; the prediction has a foreign key to that snapshot.
-- Sport, market, event, selection and bookmaker.
+- Canonical sport/market family for model scope, plus the exact provider-specific market ID, event, selection and bookmaker. Provider market IDs are event-scoped and must not be used as reusable model-market identities.
 - Probability, standard error and uncertainty multiplier.
 - A SHA-256 digest of the feature/data snapshot.
 - Prediction timestamp and exact quote key.

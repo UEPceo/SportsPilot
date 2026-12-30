@@ -82,6 +82,7 @@ data class PredictionRecord(
     val eventId: String,
     val sportId: String,
     val marketId: String,
+    val providerMarketId: String,
     val selectionId: String,
     val bookmakerId: String,
     val modelId: String,
@@ -267,7 +268,8 @@ class PredictionRepository(
     suspend fun store(prediction: PredictionRecord): PredictionPersistenceResult {
         if (prediction.predictionId.isBlank() || prediction.eventId.isBlank() ||
             prediction.sportId.isBlank() || prediction.marketId.isBlank() ||
-            prediction.selectionId.isBlank() || prediction.bookmakerId.isBlank() ||
+            prediction.providerMarketId.isBlank() || prediction.selectionId.isBlank() ||
+            prediction.bookmakerId.isBlank() ||
             prediction.modelId.isBlank() || prediction.modelVersion.isBlank() ||
             prediction.quoteKey.isBlank()
         ) return PredictionPersistenceResult.Rejected("missing_prediction_identity")

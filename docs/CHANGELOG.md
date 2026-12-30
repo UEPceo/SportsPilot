@@ -25,3 +25,4 @@
 - Changed the Rust evaluation gateway to load approved persisted predictions instead of accepting caller-supplied probabilities or eligibility flags.
 - Added approval-policy and feature-snapshot integrity tests; CI now runs Android unit tests before packaging.
 - No model has been registered or approved; no prediction generator, live Bwin account, PAPER ledger or LIVE execution is claimed.
+- Separated canonical sport/market model scope from provider-specific event-scoped market IDs to prevent per-event model identity fragmentation.

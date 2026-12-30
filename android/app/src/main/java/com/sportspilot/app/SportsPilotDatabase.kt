@@ -149,7 +149,7 @@ interface SportsPilotDao {
             model.trainedThroughMs >= record.createdAtMs
         ) return false
         val quote = quote(record.quoteKey) ?: return false
-        if (quote.fixtureId != record.eventId || quote.marketId != record.marketId ||
+        if (quote.fixtureId != record.eventId || quote.marketId != record.providerMarketId ||
             quote.selectionId != record.selectionId || !quote.isOpen
         ) return false
         val snapshot = featureSnapshot(record.featureSnapshotSha256) ?: return false

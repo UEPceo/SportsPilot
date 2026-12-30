@@ -56,6 +56,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 eventId TEXT NOT NULL,
                 sportId TEXT NOT NULL,
                 marketId TEXT NOT NULL,
+                providerMarketId TEXT NOT NULL,
                 selectionId TEXT NOT NULL,
                 bookmakerId TEXT NOT NULL,
                 modelId TEXT NOT NULL,

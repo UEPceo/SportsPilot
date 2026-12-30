@@ -44,7 +44,7 @@ object RustEvaluationGateway {
         if (prediction.quoteKey != quote.quoteKey ||
             prediction.eventId != quote.fixtureId ||
             prediction.sportId != sport ||
-            prediction.marketId != quote.marketId ||
+            prediction.providerMarketId != quote.marketId ||
             prediction.selectionId != quote.selectionId ||
             prediction.createdAtMs > nowMs
         ) return GatewayResult.Rejected("prediction_quote_scope_mismatch")

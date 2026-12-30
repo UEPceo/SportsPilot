@@ -38,10 +38,32 @@ pub fn fractional_kelly(probability: f64, odds: f64, fraction: f64) -> EngineRes
 }
 
 pub fn authorize(input: RiskInput, config: RiskConfig) -> EngineResult<RiskDecision> {
-    if !input.bankroll.is_finite() || input.bankroll <= 0.0
-        || !input.current_exposure.is_finite() || input.current_exposure < 0.0 {
+    // Validate numeric inputs and configuration before any eligibility early-return.
+    if !input.bankroll.is_finite()
+        || input.bankroll <= 0.0
+        || !input.current_exposure.is_finite()
+        || input.current_exposure < 0.0
+    {
         return Err(EngineError::InvalidBankroll);
     }
+    validate_probability(input.probability)?;
+    if !input.odds.is_finite() || input.odds <= 1.0 {
+        return Err(EngineError::InvalidOdds);
+    }
+    if !input.net_ev.is_finite() || !config.min_net_ev.is_finite() {
+        return Err(EngineError::InvalidCost);
+    }
+    if !(0.0..=1.0).contains(&config.max_stake_fraction)
+        || !(0.0..=1.0).contains(&config.max_total_exposure_fraction)
+        || !(0.0..=1.0).contains(&config.fractional_kelly)
+        || !config.min_stake.is_finite()
+        || config.min_stake < 0.0
+        || !config.max_stake.is_finite()
+        || config.max_stake < config.min_stake
+    {
+        return Err(EngineError::InvalidStake);
+    }
+
     if !input.model_validated {
         return Ok(RiskDecision::Rejected { reason: "model_not_validated" });
     }
@@ -51,28 +73,28 @@ pub fn authorize(input: RiskInput, config: RiskConfig) -> EngineResult<RiskDecis
     if !input.market_open {
         return Ok(RiskDecision::Rejected { reason: "market_not_open" });
     }
-    if !input.net_ev.is_finite() || !config.min_net_ev.is_finite()
-        || input.net_ev <= config.min_net_ev {
+    if input.net_ev <= config.min_net_ev {
         return Ok(RiskDecision::Rejected { reason: "insufficient_net_ev" });
     }
-    if !(0.0..=1.0).contains(&config.max_stake_fraction)
-        || !(0.0..=1.0).contains(&config.max_total_exposure_fraction)
-        || !(0.0..=1.0).contains(&config.fractional_kelly)
-        || !config.min_stake.is_finite() || config.min_stake < 0.0
-        || !config.max_stake.is_finite() || config.max_stake < config.min_stake {
-        return Err(EngineError::InvalidStake);
-    }
+
     let raw = fractional_kelly(input.probability, input.odds, 1.0)?;
     let applied = raw * config.fractional_kelly;
-    let capacity = (input.bankroll * config.max_total_exposure_fraction - input.current_exposure).max(0.0);
+    let capacity =
+        (input.bankroll * config.max_total_exposure_fraction - input.current_exposure).max(0.0);
     let stake = (input.bankroll * applied)
         .min(input.bankroll * config.max_stake_fraction)
         .min(config.max_stake)
         .min(capacity);
     if stake < config.min_stake {
-        return Ok(RiskDecision::Rejected { reason: "stake_below_minimum_or_exposure_limit" });
+        return Ok(RiskDecision::Rejected {
+            reason: "stake_below_minimum_or_exposure_limit",
+        });
     }
-    Ok(RiskDecision::Approved { stake, raw_kelly_fraction: raw, applied_fraction: applied })
+    Ok(RiskDecision::Approved {
+        stake,
+        raw_kelly_fraction: raw,
+        applied_fraction: applied,
+    })
 }
 
 /// Context required to evaluate a proposed stake against current portfolio state.
@@ -84,6 +106,7 @@ pub struct PortfolioAuthorization<'a> {
     pub sport: &'a str,
     pub market: &'a str,
     pub bookmaker: &'a str,
+    pub drawdown_guard: Option<DrawdownGuard>,
 }
 
 /// Applies portfolio limits to a stake already sized by the core risk gates.
@@ -94,6 +117,15 @@ pub fn authorize_with_portfolio(
     config: RiskConfig,
     portfolio: PortfolioAuthorization<'_>,
 ) -> EngineResult<RiskDecision> {
+    if portfolio.drawdown_guard.is_some_and(|guard| guard.is_tripped().unwrap_or(true)) {
+        return Ok(RiskDecision::Rejected {
+            reason: "drawdown_circuit_breaker",
+        });
+    }
+    if let Some(guard) = portfolio.drawdown_guard {
+        // Preserve invalid guard state as an error rather than silently accepting it.
+        guard.drawdown_fraction()?;
+    }
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {
         if !portfolio.exposure.can_add(
@@ -208,6 +240,43 @@ mod tests {
     }
 
     #[test]
+    fn portfolio_authorization_blocks_when_drawdown_guard_is_tripped() {
+        let exposure = Exposure::default();
+        let decision = authorize_with_portfolio(
+            input(),
+            config(),
+            PortfolioAuthorization {
+                exposure: &exposure,
+                limits: limits(),
+                event: "event-1",
+                sport: "football",
+                market: "winner",
+                bookmaker: "book-a",
+                drawdown_guard: Some(DrawdownGuard {
+                    peak_equity: 1_000.0,
+                    current_equity: 850.0,
+                    max_drawdown_fraction: 0.10,
+                }),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            decision,
+            RiskDecision::Rejected {
+                reason: "drawdown_circuit_breaker",
+            }
+        );
+    }
+
+    #[test]
+    fn authorize_validates_numeric_inputs_before_eligibility_gates() {
+        let mut candidate = input();
+        candidate.model_validated = false;
+        candidate.odds = f64::NAN;
+        assert_eq!(authorize(candidate, config()), Err(EngineError::InvalidOdds));
+    }
+
+    #[test]
     fn drawdown_guard_stays_open_below_threshold() {
         let guard = DrawdownGuard {
             peak_equity: 1_000.0,
@@ -241,7 +310,7 @@ mod tests {
         let decision = authorize_with_portfolio(
             input(), config(), PortfolioAuthorization {
                 exposure: &exposure, limits: limits(), event: "event-1",
-                sport: "football", market: "winner", bookmaker: "book-a",
+                sport: "football", market: "winner", bookmaker: "book-a", drawdown_guard: None,
             },
         ).unwrap();
         assert_eq!(decision, RiskDecision::Rejected {
@@ -256,7 +325,7 @@ mod tests {
             authorize_with_portfolio(
                 input(), config(), PortfolioAuthorization {
                     exposure: &exposure, limits: limits(), event: "event-1",
-                    sport: "football", market: "winner", bookmaker: "book-a",
+                    sport: "football", market: "winner", bookmaker: "book-a", drawdown_guard: None,
                 },
             ).unwrap(),
             RiskDecision::Approved { .. }

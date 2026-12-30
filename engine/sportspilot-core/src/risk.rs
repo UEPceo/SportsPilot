@@ -425,7 +425,7 @@ mod tests {
             authorize_with_portfolio(
                 input(), config(), PortfolioAuthorization {
                     exposure: &exposure, limits: limits(), event: "event-1",
-                    sport: "football", market: "winner", bookmaker: "book-a", risk_group: "bucket-1", drawdown_guard: None,, temporal_guard: None,
+                    sport: "football", market: "winner", bookmaker: "book-a", risk_group: "bucket-1", drawdown_guard: None, temporal_guard: None,
                 },
             ).unwrap(),
             RiskDecision::Approved { .. }

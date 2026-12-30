@@ -1,0 +1,2 @@
+# Database
+Room/SQLite is the planned Android persistence layer. Required tables include provider observations, normalized events/markets/selections, model versions, predictions, opportunities, PAPER bets, settlements, ledger entries, risk decisions, learner observations, audit events and runtime state. Explicit versioned migrations, foreign keys, unique idempotency keys and transactional bet/ledger operations are required. Persistent schema is not yet implemented.

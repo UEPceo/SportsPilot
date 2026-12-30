@@ -6,6 +6,7 @@ pub mod portfolio;
 pub mod probability;
 pub mod reconciliation;
 pub mod risk;
+pub mod strategy;
 pub mod value;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineError { InvalidOdds, InvalidProbability, InvalidCost, InvalidBankroll, InvalidStake, DuplicateDecision, InsufficientBankroll, ReconciliationMismatch, IneligibleObservation }

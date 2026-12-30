@@ -32,12 +32,14 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
+- [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización de deportes, competiciones, eventos, participantes y mercados.
 - [ ] Captura de cuotas históricas, timestamps de origen/recepción y medición de latencia.
 - [ ] Evaluación de viabilidad Bwin; no scraping ni automatización no autorizada.
 
 ## P5 — Modelos y Value Engine
 - [ ] Baselines por deporte/mercado y modelos predictivos versionados.
+- [ ] Estrategia competitiva con evaluación conservadora y ranking por net EV (primitiva Rust inicial implementada).
 - [ ] Calibración, incertidumbre, selección de mercados y detección de drift.
 - [ ] Registro de predicción con snapshot de datos, modelo y cuota usados.
 
@@ -50,6 +52,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P7 — Learner y validación cuantitativa
 - [x] Primitivas iniciales Brier y split cronológico.
 - [ ] Aprendizaje solo con apuestas cerradas, liquidadas y reconciliadas.
+- [ ] Revisión de malas decisiones por taxonomía y acciones correctivas verificables.
 - [ ] Walk-forward/OOS, calibración, bootstrap, CLV y análisis por segmento.
 - [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops.
 - [ ] Registro de versiones, promoción controlada y rollback de modelos.

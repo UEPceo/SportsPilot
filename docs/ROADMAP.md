@@ -19,7 +19,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Primitivas iniciales de exposición, stake y límites.
 - [ ] Límites por evento, mercado, deporte, bookmaker y ventana temporal.
 - [x] Guard de drawdown peak-to-current con validación de equity y umbral; circuit breaker determinista.
-- [ ] Exposición correlacionada mediante grupos de riesgo explícitos y concentración.
+- [x] Límites de exposición por grupos de riesgo explícitos; el motor no infiere correlaciones.
+- [ ] Catálogo/versionado de buckets y límites de concentración multi-bucket.
 - [ ] Límites por ventana temporal y rachas; política de reset/rearme del circuit breaker.
 - [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
 

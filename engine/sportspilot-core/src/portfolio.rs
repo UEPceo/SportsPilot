@@ -8,6 +8,7 @@ pub struct PortfolioLimits {
     pub max_sport: f64,
     pub max_market: f64,
     pub max_bookmaker: f64,
+    pub max_risk_group: f64,
 }
 
 impl PortfolioLimits {
@@ -18,6 +19,7 @@ impl PortfolioLimits {
             self.max_sport,
             self.max_market,
             self.max_bookmaker,
+            self.max_risk_group,
         ] {
             if !limit.is_finite() || limit < 0.0 {
                 return Err(EngineError::InvalidStake);
@@ -34,6 +36,7 @@ pub struct Exposure {
     pub by_sport: BTreeMap<String, f64>,
     pub by_market: BTreeMap<String, f64>,
     pub by_bookmaker: BTreeMap<String, f64>,
+    pub by_risk_group: BTreeMap<String, f64>,
 }
 
 impl Exposure {
@@ -88,6 +91,21 @@ impl Exposure {
         Ok(())
     }
 
+    /// Assigns exposure to an explicit correlation bucket. Correlation is not inferred.
+    pub fn add_with_risk_group(
+        &mut self, event: &str, sport: &str, market: &str, bookmaker: &str,
+        risk_group: &str, stake: f64,
+    ) -> EngineResult<()> {
+        if risk_group.trim().is_empty() || !stake.is_finite() || stake <= 0.0 {
+            return Err(EngineError::InvalidStake);
+        }
+        let next = self.risk_group_exposure(risk_group) + stake;
+        if !next.is_finite() { return Err(EngineError::InvalidStake); }
+        self.add_with_dimensions(event, sport, market, bookmaker, stake)?;
+        *self.by_risk_group.entry(risk_group.to_owned()).or_default() = next;
+        Ok(())
+    }
+
     pub fn can_add(
         &self,
         event: &str,
@@ -124,6 +142,21 @@ impl Exposure {
         Ok(proposed.iter().all(|(amount, limit)| *amount <= *limit))
     }
 
+    pub fn can_add_with_risk_group(
+        &self, event: &str, sport: &str, market: &str, bookmaker: &str,
+        risk_group: &str, stake: f64, limits: PortfolioLimits,
+    ) -> EngineResult<bool> {
+        if risk_group.trim().is_empty() { return Err(EngineError::InvalidStake); }
+        if !self.can_add(event, sport, market, bookmaker, stake, limits)? { return Ok(false); }
+        let proposed = self.risk_group_exposure(risk_group) + stake;
+        if !proposed.is_finite() { return Err(EngineError::InvalidStake); }
+        Ok(proposed <= limits.max_risk_group)
+    }
+
+    pub fn risk_group_exposure(&self, risk_group: &str) -> f64 {
+        self.by_risk_group.get(risk_group).copied().unwrap_or(0.0)
+    }
+
     pub fn event_exposure(&self, event: &str) -> f64 {
         self.by_event.get(event).copied().unwrap_or(0.0)
     }
@@ -152,6 +185,7 @@ mod tests {
             max_sport: 70.0,
             max_market: 50.0,
             max_bookmaker: 60.0,
+            max_risk_group: 45.0,
         }
     }
 
@@ -167,6 +201,15 @@ mod tests {
         assert_eq!(exposure.sport_exposure("football"), 25.0);
         assert_eq!(exposure.market_exposure("match-winner"), 25.0);
         assert_eq!(exposure.bookmaker_exposure("book-a"), 25.0);
+    }
+
+    #[test]
+    fn explicit_risk_group_cap_aggregates_exposure() {
+        let mut exposure = Exposure::default();
+        exposure.add_with_risk_group("e1","football","winner","a","same-match",25.0).unwrap();
+        assert_eq!(exposure.risk_group_exposure("same-match"),25.0);
+        assert!(!exposure.can_add_with_risk_group("e2","football","handicap","b","same-match",25.0,limits()).unwrap());
+        assert!(exposure.can_add_with_risk_group("e2","football","handicap","b","independent",25.0,limits()).unwrap());
     }
 
     #[test]

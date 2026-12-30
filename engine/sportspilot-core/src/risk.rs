@@ -106,6 +106,8 @@ pub struct PortfolioAuthorization<'a> {
     pub sport: &'a str,
     pub market: &'a str,
     pub bookmaker: &'a str,
+    /// Explicit correlation bucket; no automatic correlation inference.
+    pub risk_group: &'a str,
     pub drawdown_guard: Option<DrawdownGuard>,
 }
 
@@ -126,11 +128,12 @@ pub fn authorize_with_portfolio(
     }
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {
-        if !portfolio.exposure.can_add(
+        if !portfolio.exposure.can_add_with_risk_group(
             portfolio.event,
             portfolio.sport,
             portfolio.market,
             portfolio.bookmaker,
+            portfolio.risk_group,
             stake,
             portfolio.limits,
         )? {
@@ -206,6 +209,7 @@ mod tests {
             max_sport: 70.0,
             max_market: 50.0,
             max_bookmaker: 60.0,
+            max_risk_group: 45.0,
         }
     }
 
@@ -250,6 +254,7 @@ mod tests {
                 sport: "football",
                 market: "winner",
                 bookmaker: "book-a",
+                risk_group: "bucket-1",
                 drawdown_guard: Some(DrawdownGuard {
                     peak_equity: 1_000.0,
                     current_equity: 850.0,
@@ -308,7 +313,7 @@ mod tests {
         let decision = authorize_with_portfolio(
             input(), config(), PortfolioAuthorization {
                 exposure: &exposure, limits: limits(), event: "event-1",
-                sport: "football", market: "winner", bookmaker: "book-a", drawdown_guard: None,
+                sport: "football", market: "winner", bookmaker: "book-a", risk_group: "bucket-1", drawdown_guard: None,
             },
         ).unwrap();
         assert_eq!(decision, RiskDecision::Rejected {

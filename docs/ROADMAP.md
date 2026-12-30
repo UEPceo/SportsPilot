@@ -26,7 +26,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
 
 ## P3 — Persistencia, ledger y reconciliación
-- [ ] Room schema/DAO/migraciones y almacenamiento transaccional.
+- [x] Room schema v1, DAO y transacciones para catálogo deportivo, eventos, mercados, cuotas actuales, snapshots y estado de sincronización.
+- [x] Idempotencia de snapshots por contenido y hora de captura; cuotas actuales con clave estable por selección.
 - [ ] Ledger append-only, idempotencia durable y atomicidad stake/liquidación.
 - [ ] Reconciliación de balance, estados huérfanos y recuperación tras cierre abrupto.
 
@@ -38,7 +39,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Prueba de canary real con partner AccessId/AccessIdToken.
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización completa de deportes, competiciones, eventos, participantes y mercados.
-- [ ] Captura persistente de cuotas históricas, timestamps de origen/recepción y medición de latencia.
+- [x] Captura persistente de cuotas actuales y snapshots de observación con hora de recepción; timestamp del proveedor opcional solo si existe campo explícito timestampMs/lastUpdateMs.
+- [x] WorkManager periódico con restricciones de red, backoff y cursor de paginación persistido por deporte.
+- [ ] Medición operativa de latencia y cobertura con cuenta Bwin autorizada.
 - [ ] Evaluación de viabilidad Bwin; no scraping ni automatización no autorizada.
 
 ## P5 — Modelos y Value Engine
@@ -49,6 +52,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Registro persistente de predicción con snapshot de datos, modelo y cuota usados.
 
 ## P6 — PAPER end-to-end
+- [x] Gate Android de calidad de cuota: identidad, odds, suspensión, timestamps futuros y frescura.
+- [ ] FFI Rust↔Kotlin para invocar Strategy/Value/Risk reales desde Android; hasta entonces no se crean apuestas PAPER.
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
 - [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
 - [ ] Persistencia, notificaciones, ledger y reconciliación integrados.
@@ -66,7 +71,10 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P8 — Runtime Android e integración
 - [x] Shell nativo Compose.
-- [ ] Runtime continuo compatible con límites Android, WorkManager/foreground según caso; Bwin todavía requiere polling durable y recuperación.
+- [x] Ingesta Bwin persistente con WorkManager periódico (mínimo 15 minutos), ejecución única manual, restricciones de conectividad y backoff.
+- [x] Estado de paginación persistido por deporte; reanudación de páginas incompletas tras reinicio/proceso eliminado.
+- [ ] Sesión de ingesta de baja latencia en primer plano mediante foreground service, sujeta a restricciones Android y autorización del usuario.
+- [ ] FFI Rust↔Kotlin con contratos y pruebas.
 - [ ] Recuperación tras reinicio, conectividad intermitente y procesos eliminados.
 - [ ] Integración Rust↔Kotlin mediante FFI con contratos y pruebas.
 - [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.

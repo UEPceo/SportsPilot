@@ -39,7 +39,7 @@ The Python read-only client is sportspilot_research.bwin.BwinSportsApi. It reads
 - SPORTSPILOT_BWIN_TIMEOUT_SECONDS (default 10)
 - SPORTSPILOT_BWIN_AUTHORIZED=true only after written approval and terms review.
 
-The Android app now provides a Bwin setup card. It stores AccessId and AccessIdToken encrypted with AES-GCM using an Android Keystore key, and requires an explicit confirmation that written Entain approval covers the intended use. The Android client performs a manual one-shot discovery of sports and current fixtures/markets/selections. The Python research client remains separately configurable via environment variables. Never commit credentials, put them in logs or test fixtures, or send them to a third-party proxy.
+The Android app now provides a Bwin setup card. It stores AccessId and AccessIdToken encrypted with AES-GCM using an Android Keystore key, and requires an explicit confirmation that written Entain approval covers the intended use. The Android client persists sports, fixtures, markets, current selections and quote snapshots in Room. WorkManager runs a periodic sync (minimum 15-minute interval), supports a manual one-shot sync, persists continuation cursors per sport and retries transient failures with exponential backoff. The Python research client remains separately configurable via environment variables. Never commit credentials, put them in logs or test fixtures, or send them to a third-party proxy.
 
 ## Operational constraints implemented
 
@@ -73,7 +73,9 @@ Entain's published technical rules require caching Fixtures, FixtureIndex and Sc
 - [ ] Credentials installed into a secure secret store, not source control.
 - [ ] Verify authorized request for sports list and store provider response only as permitted.
 - [ ] Discover actual sports/competitions/markets and document coverage gaps.
-- [ ] Integrate durable raw-response cache and timestamped normalized odds snapshots.
+- [x] Integrate Room persistence for normalized events, markets, current odds, quote snapshots and per-sport continuation state.
+- [ ] Validate pagination and Full/Delta semantics against an approved account; verify the exact provider response schema.
+- [ ] Add low-latency foreground ingestion and operational latency/coverage metrics.
 - [ ] Run low-rate canary within provider polling rules and monitor 401/403/429/5xx.
 - [ ] Only after data and legal gates pass, connect quotes to PAPER evaluation.
 

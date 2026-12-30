@@ -31,7 +31,7 @@ data class BwinSyncSummary(
     val failedSports: List<String>
 )
 
-class BwinApiException(message: String) : RuntimeException(message)
+class BwinApiException(message: String, val retryable: Boolean = false) : RuntimeException(message)
 
 class BwinSportsApiClient(context: Context) {
     private val appContext = context.applicationContext
@@ -44,8 +44,6 @@ class BwinSportsApiClient(context: Context) {
     private val globalRequestLock = Mutex()
     private val requestTimes = ArrayDeque<Long>()
     private val fixtureCache = ConcurrentHashMap<String, JSONObject>()
-    private val fixtureCursors = ConcurrentHashMap<String, String>()
-    private val initializedSports = ConcurrentHashMap.newKeySet<String>()
 
     suspend fun getSports(): BwinApiPage = getPage(
         endpoint = "sports",
@@ -69,29 +67,25 @@ class BwinSportsApiClient(context: Context) {
     suspend fun getFixtures(
         sportId: String,
         inPlay: Boolean? = null,
-        onlyMainMarkets: Boolean = false
+        onlyMainMarkets: Boolean = false,
+        nextUrl: String? = null
     ): BwinApiPage {
         require(sportId.isNotBlank())
-        val cursor = fixtureCursors[sportId]
-        if (sportId in initializedSports && cursor == null) {
-            throw BwinApiException("Bwin did not provide a continuation cursor; refusing a second full poll")
-        }
         val params = mutableMapOf(
             "language" to language,
             "onlyMainMarkets" to onlyMainMarkets.toString()
         )
         if (inPlay != null) params["isInPlay"] = inPlay.toString()
+        val path = "/offer/api/$sportId/$country/fixtures"
         val page = getPage(
             endpoint = "fixtures",
             sportId = sportId,
-            path = "/offer/api/$sportId/$country/fixtures",
+            path = path,
             params = params,
-            nextUrl = cursor,
+            nextUrl = nextUrl,
             minimumIntervalMs = 2_000L
         )
         mergeFixtureCache(sportId, page)
-        initializedSports.add(sportId)
-        if (page.nextUrl == null) fixtureCursors.remove(sportId) else fixtureCursors[sportId] = page.nextUrl
         return page
     }
 
@@ -101,7 +95,6 @@ class BwinSportsApiClient(context: Context) {
         var marketCount = 0
         var pricedSelectionCount = 0
         val failures = mutableListOf<String>()
-
         for (sport in sports) {
             val sportId = sport.optString("id")
             if (sportId.isBlank()) continue
@@ -117,9 +110,11 @@ class BwinSportsApiClient(context: Context) {
                         for (optionIndex in 0 until options.length()) {
                             val option = options.optJSONObject(optionIndex) ?: continue
                             val prices = option.optJSONArray("price") ?: JSONArray()
-                            val price = prices.optJSONObject(0) ?: continue
-                            val odds = price.optDouble("odds", Double.NaN)
-                            if (odds.isFinite() && odds > 1.0) pricedSelectionCount += 1
+                            for (priceIndex in 0 until prices.length()) {
+                                val price = prices.optJSONObject(priceIndex) ?: continue
+                                val odds = price.optDouble("odds", Double.NaN)
+                                if (odds.isFinite() && odds > 1.0) pricedSelectionCount += 1
+                            }
                         }
                     }
                 }
@@ -127,7 +122,6 @@ class BwinSportsApiClient(context: Context) {
                 failures += "$sportId: " + (error.message ?: "provider request failed")
             }
         }
-
         return BwinSyncSummary(
             sportsDiscovered = sports.size,
             fixturesReceived = fixtureCount,
@@ -152,13 +146,11 @@ class BwinSportsApiClient(context: Context) {
         if (!BwinCredentialStore.isEntainApprovalConfirmed(appContext)) {
             throw BwinApiException("Entain partner approval has not been confirmed")
         }
-
         val endpointKey = "$endpoint:$sportId"
         val rateScopeSport = if (endpoint == "sports" || endpoint == "competitions") "" else sportId
         val rateKey = "$endpoint:$rateScopeSport:$language"
         val endpointMutex = endpointLocks.computeIfAbsent(endpointKey) { Mutex() }
         val rateMutex = rateLocks.computeIfAbsent(rateKey) { Mutex() }
-
         return endpointMutex.withLock {
             rateMutex.withLock {
                 val last = lastRequestAt[rateKey]
@@ -167,14 +159,9 @@ class BwinSportsApiClient(context: Context) {
                     if (remaining > 0) delay(remaining)
                 }
                 enforceGlobalRequestLimit()
-                val requestUrl = if (nextUrl == null) {
-                    buildUrl(path, params)
-                } else {
-                    validateContinuation(nextUrl, path)
-                }
-                val payload = withContext(Dispatchers.IO) {
-                    executeGet(requestUrl, credentials)
-                }
+                val requestUrl = if (nextUrl == null) buildUrl(path, params)
+                    else validateContinuation(nextUrl, path)
+                val payload = withContext(Dispatchers.IO) { executeGet(requestUrl, credentials) }
                 lastRequestAt[rateKey] = SystemClock.elapsedRealtime()
                 parsePage(payload, path)
             }
@@ -184,16 +171,16 @@ class BwinSportsApiClient(context: Context) {
     private suspend fun enforceGlobalRequestLimit() {
         globalRequestLock.withLock {
             var now = SystemClock.elapsedRealtime()
-            while (requestTimes.isNotEmpty() && now - (requestTimes.peekFirst() ?: now) >= 5_000L) {
-                requestTimes.removeFirst()
-            }
+            while (requestTimes.isNotEmpty() &&
+                now - (requestTimes.peekFirst() ?: now) >= 5_000L
+            ) requestTimes.removeFirst()
             if (requestTimes.size >= 200) {
                 val waitMs = 5_000L - (now - (requestTimes.peekFirst() ?: now))
                 if (waitMs > 0) delay(waitMs)
                 now = SystemClock.elapsedRealtime()
-                while (requestTimes.isNotEmpty() && now - requestTimes.first() >= 5_000L) {
-                    requestTimes.removeFirst()
-                }
+                while (requestTimes.isNotEmpty() &&
+                    now - (requestTimes.peekFirst() ?: now) >= 5_000L
+                ) requestTimes.removeFirst()
             }
             requestTimes.addLast(now)
         }
@@ -213,7 +200,10 @@ class BwinSportsApiClient(context: Context) {
             connection.setRequestProperty("User-Agent", "SportsPilot-Android/0.1")
             val status = connection.responseCode
             if (status != HttpURLConnection.HTTP_OK) {
-                throw BwinApiException("Bwin API returned HTTP $status")
+                throw BwinApiException(
+                    "Bwin API returned HTTP $status",
+                    retryable = status == 429 || status >= 500
+                )
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             return try {
@@ -224,7 +214,7 @@ class BwinSportsApiClient(context: Context) {
         } catch (error: BwinApiException) {
             throw error
         } catch (error: Exception) {
-            throw BwinApiException("Bwin API transport failed")
+            throw BwinApiException("Bwin API transport failed", retryable = true)
         } finally {
             connection.disconnect()
         }
@@ -239,13 +229,9 @@ class BwinSportsApiClient(context: Context) {
 
     private fun validateContinuation(nextUrl: String, expectedPath: String): String {
         val resolved = URI(baseUrl).resolve(nextUrl)
-        if (
-            resolved.scheme != "https" ||
-            resolved.host != URI(baseUrl).host ||
+        if (resolved.scheme != "https" || resolved.host != URI(baseUrl).host ||
             resolved.path != expectedPath
-        ) {
-            throw BwinApiException("Bwin continuation URL is outside the requested endpoint")
-        }
+        ) throw BwinApiException("Bwin continuation URL is outside the requested endpoint")
         return resolved.toString()
     }
 

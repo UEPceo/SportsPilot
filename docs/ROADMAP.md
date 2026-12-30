@@ -18,7 +18,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P2 — Risk Engine y portfolio
 - [x] Primitivas iniciales de exposición, stake y límites.
 - [ ] Límites por evento, mercado, deporte, bookmaker y ventana temporal.
-- [ ] Exposición correlacionada, concentración, drawdown, rachas y circuit breakers.
+- [x] Guard de drawdown peak-to-current con validación de equity y umbral; circuit breaker determinista.
+- [ ] Exposición correlacionada mediante grupos de riesgo explícitos y concentración.
+- [ ] Límites por ventana temporal y rachas; política de reset/rearme del circuit breaker.
 - [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
 
 ## P3 — Persistencia, ledger y reconciliación

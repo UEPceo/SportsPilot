@@ -75,22 +75,35 @@ pub fn authorize(input: RiskInput, config: RiskConfig) -> EngineResult<RiskDecis
     Ok(RiskDecision::Approved { stake, raw_kelly_fraction: raw, applied_fraction: applied })
 }
 
-/// Applies the portfolio's event/sport/market/bookmaker limits to a stake
-/// already sized by the core risk gates. This is the authorization path that
-/// callers should use when portfolio state is available.
+/// Context required to evaluate a proposed stake against current portfolio state.
+/// This is a read-only check, not an atomic reservation.
+pub struct PortfolioAuthorization<'a> {
+    pub exposure: &'a crate::portfolio::Exposure,
+    pub limits: crate::portfolio::PortfolioLimits,
+    pub event: &'a str,
+    pub sport: &'a str,
+    pub market: &'a str,
+    pub bookmaker: &'a str,
+}
+
+/// Applies portfolio limits to a stake already sized by the core risk gates.
+/// The caller must serialize check-and-reserve until durable transactional
+/// reservation is implemented; this method alone is not concurrency-safe.
 pub fn authorize_with_portfolio(
     input: RiskInput,
     config: RiskConfig,
-    exposure: &crate::portfolio::Exposure,
-    limits: crate::portfolio::PortfolioLimits,
-    event: &str,
-    sport: &str,
-    market: &str,
-    bookmaker: &str,
+    portfolio: PortfolioAuthorization<'_>,
 ) -> EngineResult<RiskDecision> {
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {
-        if !exposure.can_add(event, sport, market, bookmaker, stake, limits)? {
+        if !portfolio.exposure.can_add(
+            portfolio.event,
+            portfolio.sport,
+            portfolio.market,
+            portfolio.bookmaker,
+            stake,
+            portfolio.limits,
+        )? {
             return Ok(RiskDecision::Rejected {
                 reason: "portfolio_exposure_limit",
             });
@@ -98,6 +111,38 @@ pub fn authorize_with_portfolio(
         return Ok(decision);
     }
     Ok(decision)
+}
+
+/// Drawdown circuit breaker based on peak-to-current portfolio equity.
+/// Equity snapshots must include settled balance and marked open exposure.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrawdownGuard {
+    pub peak_equity: f64,
+    pub current_equity: f64,
+    pub max_drawdown_fraction: f64,
+}
+
+impl DrawdownGuard {
+    pub fn drawdown_fraction(self) -> EngineResult<f64> {
+        if !self.peak_equity.is_finite()
+            || !self.current_equity.is_finite()
+            || self.peak_equity <= 0.0
+            || self.current_equity < 0.0
+            || self.current_equity > self.peak_equity
+        {
+            return Err(EngineError::InvalidBankroll);
+        }
+        if !self.max_drawdown_fraction.is_finite()
+            || !(0.0..=1.0).contains(&self.max_drawdown_fraction)
+        {
+            return Err(EngineError::InvalidStake);
+        }
+        Ok((self.peak_equity - self.current_equity) / self.peak_equity)
+    }
+
+    pub fn is_tripped(self) -> EngineResult<bool> {
+        Ok(self.drawdown_fraction()? >= self.max_drawdown_fraction)
+    }
 }
 
 #[cfg(test)]
@@ -150,13 +195,54 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn drawdown_guard_trips_at_configured_threshold() {
+        let guard = DrawdownGuard {
+            peak_equity: 1_000.0,
+            current_equity: 900.0,
+            max_drawdown_fraction: 0.10,
+        };
+        assert_eq!(guard.drawdown_fraction().unwrap(), 0.10);
+        assert!(guard.is_tripped().unwrap());
+    }
+
+    #[test]
+    fn drawdown_guard_stays_open_below_threshold() {
+        let guard = DrawdownGuard {
+            peak_equity: 1_000.0,
+            current_equity: 901.0,
+            max_drawdown_fraction: 0.10,
+        };
+        assert!(!guard.is_tripped().unwrap());
+    }
+
+    #[test]
+    fn drawdown_guard_rejects_invalid_equity_and_threshold() {
+        let invalid_equity = DrawdownGuard {
+            peak_equity: 0.0,
+            current_equity: 0.0,
+            max_drawdown_fraction: 0.10,
+        };
+        assert_eq!(invalid_equity.is_tripped(), Err(EngineError::InvalidBankroll));
+
+        let invalid_threshold = DrawdownGuard {
+            peak_equity: 1_000.0,
+            current_equity: 900.0,
+            max_drawdown_fraction: f64::NAN,
+        };
+        assert_eq!(invalid_threshold.is_tripped(), Err(EngineError::InvalidStake));
+    }
+
     #[test]
     fn integrated_authorization_rejects_event_limit_breach() {
         let mut exposure = Exposure::default();
         exposure.add_with_dimensions("event-1", "football", "winner", "book-a", 35.0).unwrap();
         let decision = authorize_with_portfolio(
-            input(), config(), &exposure, limits(),
-            "event-1", "football", "winner", "book-a",
+            input(), config(), PortfolioAuthorization {
+                exposure: &exposure, limits: limits(), event: "event-1",
+                sport: "football", market: "winner", bookmaker: "book-a",
+            },
         ).unwrap();
         assert_eq!(decision, RiskDecision::Rejected {
             reason: "portfolio_exposure_limit",
@@ -168,8 +254,10 @@ mod tests {
         let exposure = Exposure::default();
         assert!(matches!(
             authorize_with_portfolio(
-                input(), config(), &exposure, limits(),
-                "event-1", "football", "winner", "book-a",
+                input(), config(), PortfolioAuthorization {
+                    exposure: &exposure, limits: limits(), event: "event-1",
+                    sport: "football", market: "winner", bookmaker: "book-a",
+                },
             ).unwrap(),
             RiskDecision::Approved { .. }
         ));

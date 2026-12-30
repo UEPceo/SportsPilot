@@ -127,19 +127,19 @@ pub fn authorize_with_portfolio(
             });
         }
     }
-    if let Some(guard) = portfolio.temporal_guard {
-        match guard.evaluate(1.0)? {
-            TemporalRiskStatus::Allowed => {}
-            TemporalRiskStatus::StaleSnapshot => {
-                return Ok(RiskDecision::Rejected { reason: "stale_temporal_risk_snapshot" });
-            }
-            TemporalRiskStatus::LimitReached => {
-                return Ok(RiskDecision::Rejected { reason: "temporal_risk_limit" });
-            }
-        }
-    }
     let decision = authorize(input, config)?;
     if let RiskDecision::Approved { stake, .. } = decision {
+        if let Some(guard) = portfolio.temporal_guard {
+            match guard.evaluate(stake)? {
+                TemporalRiskStatus::Allowed => {}
+                TemporalRiskStatus::StaleSnapshot => {
+                    return Ok(RiskDecision::Rejected { reason: "stale_temporal_risk_snapshot" });
+                }
+                TemporalRiskStatus::LimitReached => {
+                    return Ok(RiskDecision::Rejected { reason: "temporal_risk_limit" });
+                }
+            }
+        }
         if !portfolio.exposure.can_add_with_risk_group(
             crate::portfolio::ExposureProposal {
                 event: portfolio.event, sport: portfolio.sport, market: portfolio.market,
@@ -317,7 +317,7 @@ mod tests {
             risk_group: "bucket-1", drawdown_guard: None,
             temporal_guard: Some(TemporalRiskGuard {
                 now_epoch_seconds: 1_000, snapshot_epoch_seconds: 1_000,
-                max_snapshot_age_seconds: 60, stake_in_window: 99.0,
+                max_snapshot_age_seconds: 60, stake_in_window: 85.0,
                 max_stake_in_window: 100.0, realized_loss_in_window: 0.0,
                 max_realized_loss_in_window: 50.0, consecutive_losses: 0,
                 max_consecutive_losses: 3,

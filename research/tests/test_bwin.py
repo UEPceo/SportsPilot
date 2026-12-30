@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 
 import pytest
-
 from sportspilot_research.bwin import (
     BwinApiError,
     BwinAuthorizationRequired,

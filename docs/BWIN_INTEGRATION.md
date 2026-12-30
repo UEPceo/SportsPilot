@@ -1,0 +1,2 @@
+# Bwin integration
+Bwin is the reference bookmaker, not a confirmed data or execution integration. No public API availability is assumed. Only documented, authorized access methods may be used. No scraping, session manipulation, credential extraction or automated real-money execution is permitted. Until an authorized feed is verified, Bwin acquisition is BLOCKED and the system must not fabricate odds.

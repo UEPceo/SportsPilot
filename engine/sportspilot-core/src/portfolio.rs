@@ -1,0 +1,3 @@
+use crate::{EngineError,EngineResult};
+#[derive(Debug,Clone,Default,PartialEq)]pub struct Exposure{pub total:f64,pub by_event:std::collections::BTreeMap<String,f64>,pub by_sport:std::collections::BTreeMap<String,f64>}
+impl Exposure{pub fn add(&mut self,event:&str,sport:&str,stake:f64)->EngineResult<()>{if !stake.is_finite()||stake<0.0{return Err(EngineError::InvalidStake)}self.total+=stake;*self.by_event.entry(event.into()).or_default()+=stake;*self.by_sport.entry(sport.into()).or_default()+=stake;Ok(())}pub fn event_exposure(&self,event:&str)->f64{self.by_event.get(event).copied().unwrap_or(0.0)}}

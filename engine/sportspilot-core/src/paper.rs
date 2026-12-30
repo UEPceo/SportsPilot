@@ -1,0 +1,4 @@
+use crate::{EngineError,EngineResult};use std::collections::BTreeMap;
+#[derive(Debug,Clone,PartialEq)]pub struct PaperBet{pub idempotency_key:String,pub event_id:String,pub market_id:String,pub selection_id:String,pub odds:f64,pub stake:f64,pub accepted_at_ms:i64}
+#[derive(Debug,Default)]pub struct PaperBook{bets:BTreeMap<String,PaperBet>}
+impl PaperBook{pub fn record(&mut self,b:PaperBet)->EngineResult<()>{if b.idempotency_key.is_empty()||!b.odds.is_finite()||b.odds<=1.0||!b.stake.is_finite()||b.stake<=0.0||b.accepted_at_ms<0{return Err(EngineError::InvalidStake)}if self.bets.contains_key(&b.idempotency_key){return Err(EngineError::DuplicateDecision)}self.bets.insert(b.idempotency_key.clone(),b);Ok(())}pub fn get(&self,k:&str)->Option<&PaperBet>{self.bets.get(k)}pub fn len(&self)->usize{self.bets.len()}pub fn is_empty(&self)->bool{self.bets.is_empty()}}

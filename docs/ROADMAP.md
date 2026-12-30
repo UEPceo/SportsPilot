@@ -1,67 +1,31 @@
-# Roadmap maestro
+# Roadmap
 
-## Política operativa
-PAPER continuo es el objetivo de configuración, no una afirmación de que el runtime actual esté ejecutándose de forma continua. Todos los deportes y mercados son el alcance funcional, pero una oportunidad solo podrá evaluarse si dispone de datos válidos y un modelo elegible. Todas las notificaciones estarán habilitadas. LIVE permanece bloqueado; no se ejecutará dinero real.
+## Operating policy
+Continuous PAPER is the target configuration, not a claim that the current build is running continuously. LIVE remains disabled. No real-money execution or bookmaker automation is in scope.
 
-## P0 — Fundamentos y calidad de ingeniería
-- [x] Repositorio, workspace Rust, app Android Compose, paquete Python y definición CI.
-- [x] Compilación Android y validaciones Rust verificadas en CI en la revisión actual.
-- [ ] Corregir lint Python y conseguir CI completamente verde.
-- [ ] Añadir wrapper Gradle reproducible y controles de dependencias/seguridad.
-
-## P1 — Núcleo cuantitativo
-- [x] Validación de cuotas decimales, probabilidad implícita, overround y no-vig proporcional.
-- [x] EV bruto/neto, probabilidad conservadora y gates de Kelly fraccional.
-- [ ] Ampliar pruebas de propiedades, redondeo, odds inválidas, mercados incompletos y no-vig alternativo.
-- [ ] Añadir cálculo de edge con incertidumbre y controles de frescura/identidad de cotización.
-
-## P2 — Risk Engine y portfolio
-- [x] Primitivas iniciales de exposición, stake y límites.
-- [ ] Límites por evento, mercado, deporte, bookmaker y ventana temporal.
-- [ ] Exposición correlacionada, concentración, drawdown, rachas y circuit breakers.
-- [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
-
-## P3 — Persistencia, ledger y reconciliación
-- [ ] Room schema/DAO/migraciones y almacenamiento transaccional.
-- [ ] Ledger append-only, idempotencia durable y atomicidad stake/liquidación.
-- [ ] Reconciliación de balance, estados huérfanos y recuperación tras cierre abrupto.
-
-## P4 — Ingesta y normalización deportiva
-- [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
-- [ ] Normalización de deportes, competiciones, eventos, participantes y mercados.
-- [ ] Captura de cuotas históricas, timestamps de origen/recepción y medición de latencia.
-- [ ] Evaluación de viabilidad Bwin; no scraping ni automatización no autorizada.
-
-## P5 — Modelos y Value Engine
-- [ ] Baselines por deporte/mercado y modelos predictivos versionados.
-- [ ] Calibración, incertidumbre, selección de mercados y detección de drift.
-- [ ] Registro de predicción con snapshot de datos, modelo y cuota usados.
-
-## P6 — PAPER end-to-end
-- [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
-- [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
-- [ ] Persistencia, notificaciones, ledger y reconciliación integrados.
-- [ ] Pruebas end-to-end deterministas con fixtures sintéticos etiquetados.
-
-## P7 — Learner y validación cuantitativa
-- [x] Primitivas iniciales Brier y split cronológico.
-- [ ] Aprendizaje solo con apuestas cerradas, liquidadas y reconciliadas.
-- [ ] Walk-forward/OOS, calibración, bootstrap, CLV y análisis por segmento.
-- [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops.
-- [ ] Registro de versiones, promoción controlada y rollback de modelos.
-
-## P8 — Runtime Android e integración
-- [x] Shell nativo Compose.
-- [ ] Runtime continuo compatible con límites Android, WorkManager/foreground según caso.
-- [ ] Recuperación tras reinicio, conectividad intermitente y procesos eliminados.
-- [ ] Integración Rust↔Kotlin mediante FFI con contratos y pruebas.
-- [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.
-
-## P9 — Validación competitiva y LIVE readiness
-- [ ] Backtesting reproducible con costes, límites y cuotas realmente disponibles.
-- [ ] Evidencia OOS suficiente por deporte/mercado y estabilidad neta tras costes.
-- [ ] Auditoría de seguridad, permisos, límites operativos y reconciliación.
-- [ ] LIVE solo tras autorización expresa y cumplimiento independiente de todos los gates.
-
-## Orden de ejecución
-Cerrar P0/CI; endurecer P1/P2; implementar persistencia P3; integrar el ciclo PAPER P6; construir datos/modelos con evidencia; después completar Android/FFI y validación. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.
+## P0 — Foundation
+- [x] Initialize repository, Rust workspace, Android Compose app, Python package and CI definition.
+- [ ] Verify CI jobs and add Gradle wrapper.
+## P1 — Quantitative core
+- [x] Decimal odds, implied probability, overround, proportional no-vig.
+- [x] Gross/net EV, conservative probability, fractional Kelly gates.
+- [x] Initial event/sport exposure and PAPER idempotency primitives.
+- [ ] Property tests, alternative no-vig, correlation-aware risk.
+## P2 — Persistence
+- [ ] Room schema/migrations, append-only ledger, atomic stake/settlement, idempotency, audit log and reconciliation.
+## P3 — Android
+- [x] Native Compose shell.
+- [ ] Dashboard, opportunities, bets, performance, settings, runtime recovery and Rust FFI.
+## P4 — Data acquisition
+- [ ] Authorized provider-neutral adapter, Bwin feasibility, quote freshness and history.
+## P5 — Discovery
+- [ ] Dynamic sports/events/markets and eligibility state machine.
+## P6 — Models/value
+- [ ] Sport/market models, calibration, uncertainty, registry and promotion gates.
+## P7 — PAPER
+- [ ] Integrated cycle, durable simulated bets, settlement and notifications.
+## P8 — Validation/learning
+- [x] Initial Brier and chronological split primitives.
+- [ ] Walk-forward/OOS, bootstrap, CLV, segment stability and controlled learner.
+## P9 — LIVE
+- [ ] BLOCKED until legal/provider, quantitative and operational requirements are independently verified.

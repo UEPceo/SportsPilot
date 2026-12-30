@@ -1,0 +1,2 @@
+# PAPER runtime
+PAPER primitives currently validate and record in-memory decisions with an idempotency key. A complete runtime still requires durable storage, quote freshness enforcement, provider status, settlement source policy, transactional ledger integration, restart recovery and notification delivery. PAPER must never invent a fill at a quote that was not observed and eligible at decision time.

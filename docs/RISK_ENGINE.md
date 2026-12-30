@@ -1,0 +1,2 @@
+# Risk engine
+Initial Rust gate rejects unvalidated models, stale odds, closed markets and insufficient net EV. It sizes stakes with fractional Kelly, capped by bankroll fraction, absolute maximum and remaining total-exposure capacity. Event/sport exposure accounting exists but is not correlation-aware. Drawdown, correlated exposure, uncertainty penalties, persisted global pause and hardened configuration remain pending. This is not yet production risk governance.

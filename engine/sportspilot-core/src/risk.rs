@@ -109,6 +109,7 @@ pub struct PortfolioAuthorization<'a> {
     /// Explicit correlation bucket; no automatic correlation inference.
     pub risk_group: &'a str,
     pub drawdown_guard: Option<DrawdownGuard>,
+    pub temporal_guard: Option<TemporalRiskGuard>,
 }
 
 /// Applies portfolio limits to a stake already sized by the core risk gates.
@@ -124,6 +125,17 @@ pub fn authorize_with_portfolio(
             return Ok(RiskDecision::Rejected {
                 reason: "drawdown_circuit_breaker",
             });
+        }
+    }
+    if let Some(guard) = portfolio.temporal_guard {
+        match guard.evaluate(1.0)? {
+            TemporalRiskStatus::Allowed => {}
+            TemporalRiskStatus::StaleSnapshot => {
+                return Ok(RiskDecision::Rejected { reason: "stale_temporal_risk_snapshot" });
+            }
+            TemporalRiskStatus::LimitReached => {
+                return Ok(RiskDecision::Rejected { reason: "temporal_risk_limit" });
+            }
         }
     }
     let decision = authorize(input, config)?;
@@ -173,6 +185,55 @@ impl DrawdownGuard {
 
     pub fn is_tripped(self) -> EngineResult<bool> {
         Ok(self.drawdown_fraction()? >= self.max_drawdown_fraction)
+    }
+}
+
+/// Snapshot-driven temporal guard. The caller supplies a durable, rolling-window
+/// snapshot; stale snapshots fail closed. All monetary values use bankroll currency.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TemporalRiskGuard {
+    pub now_epoch_seconds: u64,
+    pub snapshot_epoch_seconds: u64,
+    pub max_snapshot_age_seconds: u64,
+    pub stake_in_window: f64,
+    pub max_stake_in_window: f64,
+    pub realized_loss_in_window: f64,
+    pub max_realized_loss_in_window: f64,
+    pub consecutive_losses: u32,
+    pub max_consecutive_losses: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemporalRiskStatus {
+    Allowed,
+    StaleSnapshot,
+    LimitReached,
+}
+
+impl TemporalRiskGuard {
+    pub fn evaluate(self, proposed_stake: f64) -> EngineResult<TemporalRiskStatus> {
+        if !proposed_stake.is_finite() || proposed_stake <= 0.0
+            || !self.stake_in_window.is_finite() || self.stake_in_window < 0.0
+            || !self.max_stake_in_window.is_finite() || self.max_stake_in_window <= 0.0
+            || !self.realized_loss_in_window.is_finite() || self.realized_loss_in_window < 0.0
+            || !self.max_realized_loss_in_window.is_finite() || self.max_realized_loss_in_window <= 0.0
+            || self.max_consecutive_losses == 0
+        {
+            return Err(EngineError::InvalidStake);
+        }
+        if self.snapshot_epoch_seconds > self.now_epoch_seconds {
+            return Err(EngineError::InvalidBankroll);
+        }
+        if self.now_epoch_seconds - self.snapshot_epoch_seconds > self.max_snapshot_age_seconds {
+            return Ok(TemporalRiskStatus::StaleSnapshot);
+        }
+        if self.stake_in_window + proposed_stake > self.max_stake_in_window
+            || self.realized_loss_in_window >= self.max_realized_loss_in_window
+            || self.consecutive_losses >= self.max_consecutive_losses
+        {
+            return Ok(TemporalRiskStatus::LimitReached);
+        }
+        Ok(TemporalRiskStatus::Allowed)
     }
 }
 
@@ -229,6 +290,43 @@ mod tests {
 
 
     #[test]
+    fn temporal_guard_blocks_stake_loss_streak_and_stale_snapshots() {
+        let base = TemporalRiskGuard {
+            now_epoch_seconds: 10_000, snapshot_epoch_seconds: 9_990,
+            max_snapshot_age_seconds: 30, stake_in_window: 90.0,
+            max_stake_in_window: 100.0, realized_loss_in_window: 10.0,
+            max_realized_loss_in_window: 50.0, consecutive_losses: 2,
+            max_consecutive_losses: 4,
+        };
+        assert_eq!(base.evaluate(5.0).unwrap(), TemporalRiskStatus::Allowed);
+        assert_eq!(base.evaluate(15.0).unwrap(), TemporalRiskStatus::LimitReached);
+        let stale = TemporalRiskGuard { snapshot_epoch_seconds: 9_900, ..base };
+        assert_eq!(stale.evaluate(1.0).unwrap(), TemporalRiskStatus::StaleSnapshot);
+        let loss_limit = TemporalRiskGuard { realized_loss_in_window: 50.0, ..base };
+        assert_eq!(loss_limit.evaluate(1.0).unwrap(), TemporalRiskStatus::LimitReached);
+        let streak = TemporalRiskGuard { consecutive_losses: 4, ..base };
+        assert_eq!(streak.evaluate(1.0).unwrap(), TemporalRiskStatus::LimitReached);
+    }
+
+    #[test]
+    fn integrated_authorization_blocks_temporal_limit() {
+        let exposure = Exposure::default();
+        let decision = authorize_with_portfolio(input(), config(), PortfolioAuthorization {
+            exposure: &exposure, limits: limits(), event: "event-1",
+            sport: "football", market: "winner", bookmaker: "book-a",
+            risk_group: "bucket-1", drawdown_guard: None,
+            temporal_guard: Some(TemporalRiskGuard {
+                now_epoch_seconds: 1_000, snapshot_epoch_seconds: 1_000,
+                max_snapshot_age_seconds: 60, stake_in_window: 99.0,
+                max_stake_in_window: 100.0, realized_loss_in_window: 0.0,
+                max_realized_loss_in_window: 50.0, consecutive_losses: 0,
+                max_consecutive_losses: 3,
+            }),
+        }).unwrap();
+        assert_eq!(decision, RiskDecision::Rejected { reason: "temporal_risk_limit" });
+    }
+
+    #[test]
     fn drawdown_guard_trips_at_configured_threshold() {
         let guard = DrawdownGuard {
             peak_equity: 1_000.0,
@@ -253,6 +351,7 @@ mod tests {
                 market: "winner",
                 bookmaker: "book-a",
                 risk_group: "bucket-1",
+                temporal_guard: None,
                 drawdown_guard: Some(DrawdownGuard {
                     peak_equity: 1_000.0,
                     current_equity: 850.0,
@@ -311,7 +410,7 @@ mod tests {
         let decision = authorize_with_portfolio(
             input(), config(), PortfolioAuthorization {
                 exposure: &exposure, limits: limits(), event: "event-1",
-                sport: "football", market: "winner", bookmaker: "book-a", risk_group: "bucket-1", drawdown_guard: None,
+                sport: "football", market: "winner", bookmaker: "book-a", risk_group: "bucket-1", drawdown_guard: None, temporal_guard: None,
             },
         ).unwrap();
         assert_eq!(decision, RiskDecision::Rejected {

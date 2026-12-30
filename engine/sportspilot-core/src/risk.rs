@@ -75,9 +75,35 @@ pub fn authorize(input: RiskInput, config: RiskConfig) -> EngineResult<RiskDecis
     Ok(RiskDecision::Approved { stake, raw_kelly_fraction: raw, applied_fraction: applied })
 }
 
+/// Applies the portfolio's event/sport/market/bookmaker limits to a stake
+/// already sized by the core risk gates. This is the authorization path that
+/// callers should use when portfolio state is available.
+pub fn authorize_with_portfolio(
+    input: RiskInput,
+    config: RiskConfig,
+    exposure: &crate::portfolio::Exposure,
+    limits: crate::portfolio::PortfolioLimits,
+    event: &str,
+    sport: &str,
+    market: &str,
+    bookmaker: &str,
+) -> EngineResult<RiskDecision> {
+    let decision = authorize(input, config)?;
+    if let RiskDecision::Approved { stake, .. } = decision {
+        if !exposure.can_add(event, sport, market, bookmaker, stake, limits)? {
+            return Ok(RiskDecision::Rejected {
+                reason: "portfolio_exposure_limit",
+            });
+        }
+        return Ok(decision);
+    }
+    Ok(decision)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::portfolio::{Exposure, PortfolioLimits};
 
     fn config() -> RiskConfig {
         RiskConfig {
@@ -90,27 +116,62 @@ mod tests {
         }
     }
 
+    fn input() -> RiskInput {
+        RiskInput {
+            bankroll: 1_000.0, current_exposure: 0.0, probability: 0.6,
+            odds: 2.0, net_ev: 0.1, model_validated: true,
+            odds_fresh: true, market_open: true,
+        }
+    }
+
+    fn limits() -> PortfolioLimits {
+        PortfolioLimits {
+            max_total: 100.0,
+            max_event: 40.0,
+            max_sport: 70.0,
+            max_market: 50.0,
+            max_bookmaker: 60.0,
+        }
+    }
+
     #[test]
     fn rejects_unvalidated_model() {
-        let input = RiskInput {
-            bankroll: 1_000.0, current_exposure: 0.0, probability: 0.6,
-            odds: 2.0, net_ev: 0.1, model_validated: false,
-            odds_fresh: true, market_open: true,
-        };
-        assert_eq!(authorize(input, config()).unwrap(),
+        let mut candidate = input();
+        candidate.model_validated = false;
+        assert_eq!(authorize(candidate, config()).unwrap(),
             RiskDecision::Rejected { reason: "model_not_validated" });
     }
 
     #[test]
     fn sizes_stake_with_fractional_kelly_and_caps() {
-        let input = RiskInput {
-            bankroll: 1_000.0, current_exposure: 0.0, probability: 0.6,
-            odds: 2.0, net_ev: 0.1, model_validated: true,
-            odds_fresh: true, market_open: true,
-        };
-        match authorize(input, config()).unwrap() {
+        match authorize(input(), config()).unwrap() {
             RiskDecision::Approved { stake, .. } => assert!(stake > 0.0 && stake <= 20.0),
             other => panic!("unexpected risk decision: {other:?}"),
         }
+    }
+
+    #[test]
+    fn integrated_authorization_rejects_event_limit_breach() {
+        let mut exposure = Exposure::default();
+        exposure.add_with_dimensions("event-1", "football", "winner", "book-a", 35.0).unwrap();
+        let decision = authorize_with_portfolio(
+            input(), config(), &exposure, limits(),
+            "event-1", "football", "winner", "book-a",
+        ).unwrap();
+        assert_eq!(decision, RiskDecision::Rejected {
+            reason: "portfolio_exposure_limit",
+        });
+    }
+
+    #[test]
+    fn integrated_authorization_approves_within_all_limits() {
+        let exposure = Exposure::default();
+        assert!(matches!(
+            authorize_with_portfolio(
+                input(), config(), &exposure, limits(),
+                "event-1", "football", "winner", "book-a",
+            ).unwrap(),
+            RiskDecision::Approved { .. }
+        ));
     }
 }

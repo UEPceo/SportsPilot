@@ -32,7 +32,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
-- [ ] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
+- [x] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización de deportes, competiciones, eventos, participantes y mercados.
 - [ ] Captura de cuotas históricas, timestamps de origen/recepción y medición de latencia.
@@ -40,9 +40,10 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 
 ## P5 — Modelos y Value Engine
 - [ ] Baselines por deporte/mercado y modelos predictivos versionados.
-- [ ] Estrategia competitiva con evaluación conservadora y ranking por net EV (primitiva Rust inicial implementada).
-- [ ] Calibración, incertidumbre, selección de mercados y detección de drift.
-- [ ] Registro de predicción con snapshot de datos, modelo y cuota usados.
+- [x] Estrategia competitiva con evaluación conservadora y ranking por net EV (primitiva Rust inicial implementada).
+- [x] Métricas Brier, log loss, bins de calibración y ECE.
+- [ ] Calibración entrenada, incertidumbre predictiva y detección de drift con datos reales.
+- [ ] Registro persistente de predicción con snapshot de datos, modelo y cuota usados.
 
 ## P6 — PAPER end-to-end
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
@@ -51,12 +52,14 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Pruebas end-to-end deterministas con fixtures sintéticos etiquetados.
 
 ## P7 — Learner y validación cuantitativa
-- [x] Primitivas iniciales Brier y split cronológico.
-- [ ] Aprendizaje solo con apuestas cerradas, liquidadas y reconciliadas.
-- [ ] Revisión de malas decisiones por taxonomía y acciones correctivas verificables (clasificador determinista inicial implementado; falta conectarlo a snapshots persistidos).
-- [ ] Walk-forward/OOS, calibración, bootstrap, CLV y análisis por segmento.
-- [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops.
-- [ ] Registro de versiones, promoción controlada y rollback de modelos.
+- [x] Métricas de Brier, log loss y ECE con validación de entradas.
+- [x] Evaluación segmentada por deporte, mercado, modelo y versión.
+- [x] Gate de calidad con muestra mínima, calibración y bootstrap de yield neto.
+- [x] Comparación paired OOS de challenger/incumbent con cohorte y outcomes idénticos.
+- [x] Revisión de decisiones cerradas integrada en el dataset; no reconciliadas excluidas del aprendizaje.
+- [ ] Walk-forward/OOS completo, CLV y análisis por segmento sobre datos reales.
+- [ ] Detección de drift, promoción conectada a un registry persistente y rollback.
+- [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops en pipelines productivos.
 
 ## P8 — Runtime Android e integración
 - [x] Shell nativo Compose.

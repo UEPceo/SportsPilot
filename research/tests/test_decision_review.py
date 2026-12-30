@@ -1,5 +1,4 @@
 import pytest
-
 from sportspilot_research.decision_review import (
     ClosedDecisionEvidence,
     ReviewFinding,

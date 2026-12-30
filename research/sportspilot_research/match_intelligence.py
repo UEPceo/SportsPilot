@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
-from typing import Any, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -132,7 +133,7 @@ def build_match_diagnostic(
     missing = tuple(sorted(key for key in required_max_age if key not in selected))
     return MatchDiagnostic(
         event_id=event_id,
-        decision_at=decision_at.astimezone(timezone.utc),
+        decision_at=decision_at.astimezone(UTC),
         features=selected,
         missing_required=missing,
         conflicts=conflicts,

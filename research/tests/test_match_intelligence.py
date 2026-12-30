@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sportspilot_research.match_intelligence import (
@@ -7,7 +7,6 @@ from sportspilot_research.match_intelligence import (
     build_match_diagnostic,
 )
 
-UTC = timezone.utc
 DECISION = datetime(2026, 12, 30, 18, 0, tzinfo=UTC)
 
 

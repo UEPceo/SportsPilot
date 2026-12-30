@@ -31,7 +31,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Reconciliación de balance, estados huérfanos y recuperación tras cierre abrupto.
 
 ## P4 — Ingesta y normalización deportiva
-- [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.\n- [ ] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
+- [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
+- [ ] Contrato de observaciones temporales y diagnóstico as-of (validador Python inicial implementado).
 - [ ] Registro de fuentes por deporte/competición con cobertura, cuotas, licencias y frescura.
 - [ ] Normalización de deportes, competiciones, eventos, participantes y mercados.
 - [ ] Captura de cuotas históricas, timestamps de origen/recepción y medición de latencia.

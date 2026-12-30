@@ -7,7 +7,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Repository foundation | IMPLEMENTED | Rust workspace, Android project, Python package and CI |
 | Rust probability/value | IMPLEMENTED | Odds, overround, no-vig, EV and conservative probability |
 | Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models or live feed |
-| Python match diagnostic | PARTIAL | As-of feature filtering, source provenance, stale/future/late exclusion, missing-field and conflict reporting; no provider clients or persistence |
+| Python match diagnostic | PARTIAL | As-of feature filtering, source provenance, stale/future/late exclusion, missing-field and conflict reporting; no provider clients or persistence |\n| Python decision review | PARTIAL | Evidence-backed multi-label review; separates outcome variance from process defects; not connected to persisted bets or model retraining |
 | Python research | PARTIAL | Brier metric and chronological split; no model training/promotion pipeline |
 | Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
 | Ledger/reconciliation/learner | PARTIAL | In-memory ledger and closed/reconciled observations; Room persistence and integrated settlement pending |

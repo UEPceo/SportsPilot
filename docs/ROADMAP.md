@@ -52,7 +52,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P7 — Learner y validación cuantitativa
 - [x] Primitivas iniciales Brier y split cronológico.
 - [ ] Aprendizaje solo con apuestas cerradas, liquidadas y reconciliadas.
-- [ ] Revisión de malas decisiones por taxonomía y acciones correctivas verificables.
+- [ ] Revisión de malas decisiones por taxonomía y acciones correctivas verificables (clasificador determinista inicial implementado; falta conectarlo a snapshots persistidos).
 - [ ] Walk-forward/OOS, calibración, bootstrap, CLV y análisis por segmento.
 - [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops.
 - [ ] Registro de versiones, promoción controlada y rollback de modelos.

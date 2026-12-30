@@ -79,7 +79,7 @@ def _timestamp(value: Any, field: str, required: bool = False) -> datetime | Non
         return None
     if not isinstance(value, str) or not value:
         raise ValueError(f"{field} must be an ISO-8601 timestamp")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field} must include a timezone")
     return parsed.astimezone(UTC)
@@ -127,9 +127,13 @@ def normalize_bwin_fixtures(
                 odds: float | None = None
                 if isinstance(prices, list) and prices and isinstance(prices[0], Mapping):
                     raw_odds = prices[0].get("odds")
-                    if isinstance(raw_odds, (int, float)) and not isinstance(raw_odds, bool):
-                        if isfinite(float(raw_odds)) and float(raw_odds) > 1:
-                            odds = float(raw_odds)
+                    if (
+                        isinstance(raw_odds, (int, float))
+                        and not isinstance(raw_odds, bool)
+                        and isfinite(float(raw_odds))
+                        and float(raw_odds) > 1
+                    ):
+                        odds = float(raw_odds)
                 selections.append(
                     NormalizedSelection(
                         provider_selection_id=str(option.get("id", "")),

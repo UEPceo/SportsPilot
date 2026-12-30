@@ -1,0 +1,2 @@
+# Value engine
+For decimal odds O and win probability p, gross expected profit per unit stake is p(O-1)-(1-p). Net EV subtracts expected costs expressed as a fraction of stake. The Rust primitive validates p, odds and costs. Conservative probability is p-z*sigma, clamped to [0,1]; the standard-error source and z policy are not calibrated and must be supplied by a validated model before eligibility.

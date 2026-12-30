@@ -153,11 +153,12 @@ mod tests {
         ledger.append(debit("stake-1", "bet-1", 10.0)).unwrap();
         let before = ledger.balance();
         assert_eq!(ledger.append(debit("stake-1", "bet-2", 5.0)), Err(EngineError::DuplicateDecision));
+        assert_eq!(ledger.balance(), before);
+        assert_eq!(ledger.open_stake("bet-2"), None);
         ledger.append(settlement("settle-1", "bet-1", 0.0)).unwrap();
         let before_settlement = ledger.balance();
         assert_eq!(ledger.append(settlement("settle-2", "bet-1", 20.0)), Err(EngineError::InvalidStake));
         assert_eq!(ledger.balance(), before_settlement);
-        assert!(before > ledger.balance());
     }
 
     #[test]

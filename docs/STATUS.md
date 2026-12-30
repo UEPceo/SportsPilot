@@ -4,18 +4,16 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 
 | Area | Status | Evidence / limitation |
 |---|---|---|
-| Repository foundation | IMPLEMENTED | Rust workspace, Android project, Python package and CI files |
-| Rust probability/value | IMPLEMENTED | Decimal odds, overround, proportional no-vig, EV and conservative probability |
-| Rust strategy evaluator | PARTIAL | Candidate evaluation/ranking with model eligibility, identity, quote freshness, uncertainty haircut and conservative net EV; no sport-specific models or live feed |
-| Rust CI | UNVERIFIED | Latest run failed on a missing `temporal_guard` field in one risk test initializer; Python and Android passed |
-| Android build | TESTED | CI Android job passed on branch head `f85eaec`; runtime not validated |
+| Repository foundation | IMPLEMENTED | Rust workspace, Android project, Python package and CI |
+| Rust probability/value | IMPLEMENTED | Odds, overround, no-vig, EV and conservative probability |
+| Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models or live feed |
+| Python match diagnostic | PARTIAL | As-of feature filtering, source provenance, stale/future/late exclusion, missing-field and conflict reporting; no provider clients or persistence |
 | Python research | PARTIAL | Brier metric and chronological split; no model training/promotion pipeline |
-| Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown breaker, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
-| Ledger/reconciliation/learner | PARTIAL | In-memory ledger and closed/reconciled learner observations; Room persistence and integrated settlement pending |
-| Match intelligence | DESIGNED | Source registry and temporal/provenance contract documented; no provider credentials/adapters connected |
-| Sports data providers | BLOCKED | No provider access, coverage matrix or terms approved/configured |
-| Android runtime | PARTIAL | Native Compose shell; runtime, FFI, data binding and continuous operation pending |
-| Continuous PAPER | DESIGNED | Not running; no validated data feed or predictive models |
+| Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
+| Ledger/reconciliation/learner | PARTIAL | In-memory ledger and closed/reconciled observations; Room persistence and integrated settlement pending |
+| Sports data providers | BLOCKED | No credentials, source-specific adapters or approved coverage/terms matrix connected |
+| Android runtime | PARTIAL | Compose shell; runtime, FFI and continuous operation pending |
+| Continuous PAPER | DESIGNED | No validated end-to-end feed/model/runtime |
 | LIVE | BLOCKED | Deliberately unavailable |
 
-No predictive skill, profitability or end-to-end operation is claimed. Latest CI run `52854107600` failed at Rust due to the missing `temporal_guard` test initializer; Python and Android passed.
+Latest CI run `52862184773`: Python passed; Rust failed one existing ledger test because it asserted that a rejected duplicate debit had reduced balance after a zero-return settlement. The test is corrected to assert no mutation immediately after duplicate rejection. Android was still running when recorded. No profitability or end-to-end operation is claimed.

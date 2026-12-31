@@ -50,12 +50,26 @@ jobs:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
       - run: cargo install cargo-ndk --locked
       - name: Restore stable development signing key
+        id: signing-key
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
           key: sportspilot-debug-signing-key-v1
+      - name: Require the established signing key
+        if: steps.signing-key.outputs.cache-hit != 'true'
+        run: |
+          echo "::error::The established SportsPilot signing key was not restored. Refusing to publish an APK signed with a different certificate."
+          exit 1
       - name: Run Android unit tests and assemble APK
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: gradle --no-daemon --no-parallel --max-workers=2 testDebugUnitTest assembleDebug
+      - name: Verify APK signature and version
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "CI versionCode: $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish Android unit-test reports
         if: always() && hashFiles('android/app/build/test-results/testDebugUnitTest/**/*.xml') != ''
         uses: actions/upload-artifact@v4

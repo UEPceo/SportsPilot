@@ -165,14 +165,18 @@ def rust_market_quote_inputs(
         raise ValueError("market key and positive maximum age are required")
     captured_now = parse_utc(now)
     grouped: dict[tuple[str, str], dict[str, Observation]] = {}
+    invalid_groups: set[tuple[str, str]] = set()
     for observation in observations:
         observation.validate()
         if not observation.canonical_event_id:
             continue
         key = (observation.canonical_event_id, observation.source)
+        if key in invalid_groups:
+            continue
         group = grouped.setdefault(key, {})
         if observation.selection in group:
-            group.clear()
+            invalid_groups.add(key)
+            grouped.pop(key, None)
             continue
         group[observation.selection] = observation
 

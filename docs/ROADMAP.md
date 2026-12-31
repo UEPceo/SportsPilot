@@ -59,6 +59,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Calibrador Platt con ventana temporal y corte de entrenamiento explícito; [ ] calibración entrenada por segmento, incertidumbre predictiva y detección de drift con datos reales.
 
 ## P6 — PAPER end-to-end
+- [x] Primera política Rust de gestión In-Play de posiciones abiertas: añadir exposición limitada, cerrar con cash-out superior al valor esperado de mantener, mantener o suspender ante datos no fiables; falta integración Room/Worker, modelo live validado y adapter de cash-out.
 - [x] Gate Android de calidad de cuota: identidad, odds, suspensión, timestamps futuros y frescura.
 - [x] Contrato JSON versionado y puente JNI Rust↔Kotlin para invocar Strategy/Value/Risk; gateway resuelve predicción desde el registro aprobado.
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.

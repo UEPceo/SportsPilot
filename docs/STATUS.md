@@ -9,6 +9,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Probability calibration | PARTIAL | Temporal Platt fit and cutoff-enforced prediction; no real sport/market calibration sample or promotion evidence |
 | Latency profiling | PARTIAL | p50/p95/p99, max, stale quote and budget breach summaries; no live feed measurements |
 | Market de-vigging and CLV | PARTIAL | Proportional, power and Shin methods; multi-source fair probability and CLV primitive; no real sharp-feed validation or measured closing-line dataset |
+| In-play position management | PARTIAL | Rust decision policy recommends bounded add, cash-out close, hold or suspend using conservative updated probability, cash-out value, current odds, uncertainty and freshness; not yet connected to event feed, Room/Worker or an authorized cash-out adapter |
 | Execution preflight and telemetry | PARTIAL | Re-quote gate, price deterioration, quote age, latency budget, partial-fill and response telemetry contracts; no authorized operator execution adapter |
 | Operational survival | PARTIAL | Circuit-breaker primitives and half-edge bootstrap Monte Carlo; durable breaker state, manual re-arm, real telemetry and reconciled dataset pending |
 | Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models |

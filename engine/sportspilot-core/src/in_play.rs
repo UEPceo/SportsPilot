@@ -24,6 +24,8 @@ pub struct InPlaySnapshot {
     pub updated_probability: f64,
     pub probability_standard_error: f64,
     pub decimal_odds_now: f64,
+    /// Per-unit transaction/commission costs for an incremental stake, expressed as a fraction.
+    pub costs_per_unit: f64,
     pub quote_age_ms: i64,
     pub model_age_ms: i64,
     pub feed_healthy: bool,
@@ -111,6 +113,8 @@ pub fn evaluate_in_play(
         || snapshot.probability_standard_error > 1.0
         || !snapshot.decimal_odds_now.is_finite()
         || snapshot.decimal_odds_now <= 1.0
+        || !finite_nonnegative(snapshot.costs_per_unit)
+        || snapshot.costs_per_unit >= 1.0
         || !finite_nonnegative(policy.uncertainty_z)
         || !finite_nonnegative(policy.min_additional_net_ev)
         || !finite_nonnegative(policy.min_additional_stake)
@@ -180,9 +184,10 @@ pub fn evaluate_in_play(
     }
 
     let incremental_net_ev =
-        conservative_probability * snapshot.decimal_odds_now - 1.0;
-    let add_capacity = policy
-        .max_additional_stake
+        conservative_probability * snapshot.decimal_odds_now - 1.0 - snapshot.costs_per_unit;
+    let remaining_additional_cap =
+        (policy.max_additional_stake - position.additional_stake_already_added).max(0.0);
+    let add_capacity = remaining_additional_cap
         .min(policy.available_bankroll * policy.max_additional_bankroll_fraction)
         .min(policy.remaining_event_risk_capacity);
     if incremental_net_ev >= policy.min_additional_net_ev
@@ -239,6 +244,7 @@ mod tests {
             updated_probability: 0.70,
             probability_standard_error: 0.02,
             decimal_odds_now: 1.80,
+            costs_per_unit: 0.01,
             quote_age_ms: 50,
             model_age_ms: 50,
             feed_healthy: true,

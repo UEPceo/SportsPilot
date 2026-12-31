@@ -42,8 +42,8 @@ class ManualExecutionDatabaseMigrationTest {
         try {
             val row = migrated.dao().execution("legacy-e1")
             assertNotNull(row)
-            assertEquals("", row?.sportId)
-            assertEquals("", row?.riskGroupId)
+            assertEquals("legacy_unknown", row?.sportId)
+            assertEquals("legacy_unknown", row?.riskGroupId)
             assertEquals("", row?.executionQuoteKey)
             assertEquals(0L, row?.quoteObservedAtMs)
         } finally {

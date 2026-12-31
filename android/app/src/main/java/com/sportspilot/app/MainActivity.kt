@@ -287,6 +287,7 @@ private fun ManualExecutionCard() {
     var acceptedOdds by remember { mutableStateOf("") }
     var acceptedStake by remember { mutableStateOf("") }
     var recommendedStake by remember { mutableStateOf(0.0) }
+    var stakeManuallyEdited by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Selecciona una oportunidad disponible y registra la cuota y el stake realmente aceptados.") }
     var dispositionReason by remember { mutableStateOf("user_skipped") }
     var observedDispositionOdds by remember { mutableStateOf("") }
@@ -341,12 +342,14 @@ private fun ManualExecutionCard() {
                             // User must enter the actual Bwin-accepted price.
                             acceptedOdds = ""
                             acceptedStake = ""
+                            stakeManuallyEdited = false
                             scope.launch {
-                                recommendedStake = withContext(Dispatchers.IO) {
+                                val suggested = withContext(Dispatchers.IO) {
                                     ManualExecutionRepository(paperDb.dao(), manualDb.dao())
                                         .recommendedStake(decision.idempotencyKey, decision.executableOdds)
                                 }
-                                acceptedStake = "%.2f".format(java.util.Locale.US, recommendedStake)
+                                recommendedStake = suggested
+                                if (!stakeManuallyEdited) acceptedStake = "%.2f".format(java.util.Locale.US, suggested)
                             }
                             status = "Oportunidad seleccionada. Stake calculado sobre el bankroll Bwin y límites de riesgo."
                         }) { Text("He apostado") }
@@ -391,19 +394,32 @@ private fun ManualExecutionCard() {
                         val parsedOdds = it.replace(',', '.').toDoubleOrNull()
                         if (parsedOdds != null && parsedOdds > 1.0 && selectedDecisionKey.isNotBlank()) {
                             scope.launch {
-                                recommendedStake = withContext(Dispatchers.IO) {
+                                val suggested = withContext(Dispatchers.IO) {
                                     ManualExecutionRepository(paperDb.dao(), manualDb.dao())
                                         .recommendedStake(selectedDecisionKey, parsedOdds)
                                 }
+                                recommendedStake = suggested
+                                if (!stakeManuallyEdited) acceptedStake = "%.2f".format(java.util.Locale.US, suggested)
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Cuota realmente aceptada") }, singleLine = true
                 )
                 OutlinedTextField(
-                    value = acceptedStake, onValueChange = { acceptedStake = it },
+                    value = acceptedStake, onValueChange = {
+                        acceptedStake = it
+                        stakeManuallyEdited = true
+                    },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Stake realmente aceptado (€)") }, singleLine = true
                 )
+                Button(enabled = !busy, onClick = {
+                    selectedDecisionKey = ""
+                    minimumOdds = ""
+                    acceptedOdds = ""
+                    acceptedStake = ""
+                    recommendedStake = 0.0
+                    stakeManuallyEdited = false
+                }) { Text("Cancelar") }
                 Button(
                     enabled = !busy && minimumOdds.replace(',', '.').toDoubleOrNull() != null &&
                         acceptedOdds.replace(',', '.').toDoubleOrNull() != null &&
@@ -426,7 +442,10 @@ private fun ManualExecutionCard() {
                                 is ManualExecutionResult.Settled -> "Liquidación registrada."
                                 is ManualExecutionResult.Disposed -> "Oportunidad registrada como no ejecutada."
                             }
-                            if (result is ManualExecutionResult.Accepted) selectedDecisionKey = ""
+                            if (result is ManualExecutionResult.Accepted) {
+                                selectedDecisionKey = ""
+                                stakeManuallyEdited = false
+                            }
                             history = withContext(Dispatchers.IO) { manualDb.dao().recent(10) }
                             busy = false
                         }

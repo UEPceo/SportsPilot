@@ -510,7 +510,7 @@ class OddsApiClient:
         """Read /sports and quota headers; provider documents this endpoint as free."""
         payload, _, headers, _ = self._get("/sports", {}, quota_cost=0)
         if not isinstance(payload, list):
-            raise RuntimeError("The Odds API returned an invalid sports catalogue")
+            raise TypeError("The Odds API returned an invalid sports catalogue")
         remaining = self._integer_header(headers, "x-requests-remaining")
         if remaining is None:
             self._remaining_credits = None
@@ -534,7 +534,7 @@ class OddsApiClient:
             quota_cost=1,
         )
         if not isinstance(payload, list):
-            raise RuntimeError("The Odds API returned an invalid odds payload")
+            raise TypeError("The Odds API returned an invalid odds payload")
         return payload, raw, headers, status
 
     @property

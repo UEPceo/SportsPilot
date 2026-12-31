@@ -2,6 +2,8 @@ package com.sportspilot.app
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -39,6 +41,7 @@ class TheOddsApiClient(
     private val reserveCredits: Int = 50
 ) {
     private var remainingCredits: Int? = null
+    private val quotaMutex = Mutex()
 
     init {
         require(apiKey.isNotBlank()) { "The Odds API key is required." }
@@ -46,7 +49,9 @@ class TheOddsApiClient(
     }
 
     suspend fun getSports(): Triple<List<OddsApiSport>, Int?, Int?> = withContext(Dispatchers.IO) {
-        val response = request("/sports", emptyMap(), quotaCost = 0)
+        val response = quotaMutex.withLock {
+            request("/sports", emptyMap(), quotaCost = 0).also { remainingCredits = it.remaining }
+        }
         val json = JSONArray(response.body)
         val sports = (0 until json.length()).mapNotNull { index ->
             val item = json.optJSONObject(index) ?: return@mapNotNull null
@@ -60,20 +65,14 @@ class TheOddsApiClient(
 
     suspend fun fetchPinnacleMarkets(sportKey: String): List<OddsApiReferenceEvent> = withContext(Dispatchers.IO) {
         require(sportKey.matches(Regex("soccer_[a-zA-Z0-9_]+"))) { "Invalid soccer sport key." }
-        val remaining = remainingCredits
-            ?: throw IllegalStateException("Refresh the free sports catalogue before spending odds credits.")
-        if (remaining - 1 < reserveCredits) {
-            throw IllegalStateException("Free-credit reserve reached. Odds request blocked.")
-        }
-        val response = request(
+        val response = requestOdds(
             "/sports/$sportKey/odds",
             mapOf(
                 "bookmakers" to "pinnacle",
                 "markets" to "h2h",
                 "oddsFormat" to "decimal",
                 "dateFormat" to "iso"
-            ),
-            quotaCost = 1
+            )
         )
         val events = JSONArray(response.body)
         val result = mutableListOf<OddsApiReferenceEvent>()
@@ -125,20 +124,14 @@ class TheOddsApiClient(
 
     suspend fun fetchEuropeanReferenceMarkets(sportKey: String): List<OddsApiReferenceEvent> = withContext(Dispatchers.IO) {
         require(sportKey.matches(Regex("soccer_[a-zA-Z0-9_]+"))) { "Invalid soccer sport key." }
-        val remaining = remainingCredits
-            ?: throw IllegalStateException("Refresh the free sports catalogue before spending odds credits.")
-        if (remaining - 1 < reserveCredits) {
-            throw IllegalStateException("Free-credit reserve reached. Odds request blocked.")
-        }
-        val response = request(
+        val response = requestOdds(
             "/sports/$sportKey/odds",
             mapOf(
                 "regions" to "eu",
                 "markets" to "h2h",
                 "oddsFormat" to "decimal",
                 "dateFormat" to "iso"
-            ),
-            quotaCost = 1
+            )
         )
         val events = JSONArray(response.body)
         val result = mutableListOf<OddsApiReferenceEvent>()
@@ -191,20 +184,14 @@ class TheOddsApiClient(
 
     suspend fun getPinnacle1x2(sportKey: String): OddsApiProbeResult = withContext(Dispatchers.IO) {
         require(sportKey.matches(Regex("soccer_[a-zA-Z0-9_]+"))) { "Invalid soccer sport key." }
-        val remaining = remainingCredits
-            ?: throw IllegalStateException("Refresh the free sports catalogue before spending odds credits.")
-        if (remaining - 1 < reserveCredits) {
-            throw IllegalStateException("Free-credit reserve reached. Odds request blocked.")
-        }
-        val response = request(
+        val response = requestOdds(
             "/sports/$sportKey/odds",
             mapOf(
                 "bookmakers" to "pinnacle",
                 "markets" to "h2h",
                 "oddsFormat" to "decimal",
                 "dateFormat" to "iso"
-            ),
-            quotaCost = 1
+            )
         )
         val events = JSONArray(response.body)
         var pinnacleEvents = 0
@@ -249,6 +236,16 @@ class TheOddsApiClient(
     }
 
     internal fun creditReserveForTest(): Int = reserveCredits
+
+    private suspend fun requestOdds(path: String, parameters: Map<String, String>): Response =
+        quotaMutex.withLock {
+            val remaining = remainingCredits
+                ?: throw IllegalStateException("Refresh the free sports catalogue before spending odds credits.")
+            if (remaining - 1 < reserveCredits) {
+                throw IllegalStateException("Free-credit reserve reached. Odds request blocked.")
+            }
+            request(path, parameters, quotaCost = 1).also { remainingCredits = it.remaining }
+        }
 
     private data class Response(
         val body: String,

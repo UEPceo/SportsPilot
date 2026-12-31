@@ -7,6 +7,7 @@ pub mod learner;
 pub mod ledger;
 pub mod market;
 pub mod paper;
+pub mod pipeline;
 pub mod portfolio;
 pub mod probability;
 pub mod reconciliation;

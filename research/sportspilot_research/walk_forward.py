@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from math import log
 from typing import Any
 
 import numpy as np
@@ -185,7 +184,9 @@ def evaluate_walk_forward(
     cut = int(len(rows) * (1.0 - calibration_fraction))
     cut = min(max(cut, minimum_calibration_sample), len(rows) - minimum_test_sample)
     calibration_rows, test_rows = rows[:cut], rows[cut:]
-    cutoff = test_rows[0].decision_at
+    from datetime import timedelta
+
+    cutoff = test_rows[0].decision_at - timedelta(microseconds=1)
     usable_calibration = [row for row in calibration_rows if row.result_available_at <= cutoff]
     if len(usable_calibration) < minimum_calibration_sample:
         raise ValueError("insufficient calibration outcomes available before holdout cutoff")

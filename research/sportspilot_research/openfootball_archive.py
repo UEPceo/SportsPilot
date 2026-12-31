@@ -1,11 +1,11 @@
-from __future__ import annotations
-
 """Import the CC0 OpenFootball Spain Primera División archive into SportsPilot JSONL.
 
 The upstream archive contains kickoff dates/times and final scores, but not a
 captured result-publication timestamp. Therefore last_updated is deliberately
 null: strict point-in-time walk-forward validation must exclude these rows.
 """
+
+from __future__ import annotations
 
 import argparse
 import hashlib
@@ -69,7 +69,7 @@ def parse_season(text: str, season: str) -> list[dict[str, object]]:
 
     for raw in text.splitlines():
         stripped = raw.strip()
-        if not stripped or stripped.startswith("#") or stripped.startswith("="):
+        if not stripped or stripped.startswith(("#", "=")):
             continue
         round_match = re.search(r"(?:Matchday|Regular Season\s*-\s*)(\d+)", stripped)
         if round_match:

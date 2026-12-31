@@ -240,3 +240,42 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 }
+
+/** Provider adapters feed normalized state here; only validated in-play models may emit probabilities. */
+interface InPlayProbabilityModel {
+    suspend fun predict(
+        position: PaperDecisionRecord,
+        state: InPlayEventStateRecord,
+        currentQuote: CurrentQuoteRecord
+    ): InPlayPredictionRecord?
+}
+
+class InPlayMonitorCoordinator(
+    private val dao: SportsPilotDao,
+    private val states: InPlayEventStateRepository,
+    private val predictions: InPlayPredictionRepository,
+    private val positions: InPlayPositionManagementRepository
+) {
+    suspend fun onEventState(
+        input: InPlayEventStateInput,
+        nowMs: Long,
+        policy: InPlayManagementPolicy,
+        model: InPlayProbabilityModel
+    ): InPlayEvaluationResult {
+        when (val ingest = states.ingest(input)) {
+            is InPlayIngestResult.Rejected -> return InPlayEvaluationResult.Rejected(ingest.reason)
+            is InPlayIngestResult.Stored, InPlayIngestResult.Duplicate -> Unit
+        }
+        val state = dao.latestInPlayEventState(input.eventId)
+            ?: return InPlayEvaluationResult.Rejected("persisted_event_state_missing")
+        for (position in dao.openPaperPositions(input.eventId)) {
+            val quote = dao.inPlayCurrentQuote(position.quoteKey) ?: continue
+            val prediction = try { model.predict(position, state, quote) } catch (_: Exception) { null } ?: continue
+            if (prediction.positionId != position.idempotencyKey ||
+                prediction.eventId != state.eventId || prediction.eventSequence != state.eventSequence ||
+                prediction.stateEvidenceId != state.stateEvidenceId) continue
+            predictions.store(prediction)
+        }
+        return positions.evaluateOpenPositions(input.eventId, nowMs, policy)
+    }
+}

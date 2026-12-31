@@ -3,7 +3,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from sportspilot_research.football_data import MatchResult
-from sportspilot_research.poisson_baseline import derive_venue_rates, predict_1x2_poisson_baseline
+from sportspilot_research.poisson_baseline import (
+    derive_venue_rates,
+    predict_1x2_poisson_baseline,
+)
 
 
 AS_OF = datetime(2026, 12, 31, 12, tzinfo=UTC)

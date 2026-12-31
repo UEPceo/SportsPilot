@@ -59,6 +59,10 @@ jobs:
       - run: gradle testDebugUnitTest assembleDebug
       - name: Run Room migration and concurrency instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted runners may not expose KVM. The emulator requires
+          # explicit opt-in before falling back to software CPU emulation.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           arch: x86_64

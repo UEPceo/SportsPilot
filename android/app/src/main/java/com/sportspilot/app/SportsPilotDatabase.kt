@@ -165,6 +165,9 @@ interface SportsPilotDao {
     @Query("SELECT * FROM model_registry WHERE modelId = :modelId AND modelVersion = :modelVersion LIMIT 1")
     suspend fun model(modelId: String, modelVersion: String): ModelRegistryRecord?
 
+    @Query("SELECT * FROM quote_snapshots WHERE fixtureId = :fixtureId AND marketId = :marketId AND receivedAtMs >= :freshAfterMs ORDER BY receivedAtMs DESC")
+    suspend fun marketSnapshots(fixtureId: String, marketId: String, freshAfterMs: Long): List<QuoteSnapshotRecord>
+
     @Query("SELECT * FROM current_quotes WHERE quoteKey = :quoteKey LIMIT 1")
     suspend fun quote(quoteKey: String): CurrentQuoteRecord?
 

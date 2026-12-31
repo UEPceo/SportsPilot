@@ -865,7 +865,6 @@ private fun BankrollCard() {
 }
 
 @Composable
-@Composable
 private fun TrackedBetEntryCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -874,6 +873,7 @@ private fun TrackedBetEntryCard() {
     var fixtures by remember { mutableStateOf(emptyList<Triple<String, String, String>>()) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var odds by remember { mutableStateOf("") }
+    var legOddsText by remember { mutableStateOf("") }
     var stake by remember { mutableStateOf("") }
     var bookmaker by remember { mutableStateOf("") }
     var selection by remember { mutableStateOf("Local gana") }
@@ -894,7 +894,8 @@ private fun TrackedBetEntryCard() {
             Text("Una selección crea una apuesta simple; varias crean una combinada con un único stake. Registra el precio total que aceptó la casa.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(bookmaker, { bookmaker = it }, label = { Text("Casa de apuestas") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(stake, { stake = it }, label = { Text("Stake total aceptado (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(odds, { odds = it }, label = { Text("Cuota total aceptada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(odds, { odds = it }, label = { Text("Cuota total aceptada por Bwin") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(legOddsText, { legOddsText = it }, label = { Text("Cuotas aceptadas por partido, separadas por coma") }, supportingText = { Text("Una cuota real por cada partido seleccionado, en el mismo orden. No se estiman cuotas individuales.") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(selection, { selection = it }, label = { Text("Selección / mercado") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Text("Partidos incluidos", style = MaterialTheme.typography.titleSmall)
             fixtures.forEach { fixture ->
@@ -915,13 +916,28 @@ private fun TrackedBetEntryCard() {
                         val oddsValue = odds.replace(',', '.').toDoubleOrNull()
                         require(bookmaker.isNotBlank() && stakeValue != null && stakeValue > 0.0 && oddsValue != null && oddsValue > 1.0)
                         val selectedFixtures = fixtures.filter { it.first in selected }
+                        val individualOdds = legOddsText.split(",").map {
+                            it.trim().toDoubleOrNull() ?: error("Introduce una cuota válida por cada partido.")
+                        }
+                        require(individualOdds.size == selectedFixtures.size) {
+                            "El número de cuotas individuales debe coincidir con los partidos seleccionados."
+                        }
+                        require(individualOdds.all { it.isFinite() && it > 1.0 }) {
+                            "Cada cuota individual debe ser mayor que 1,00."
+                        }
+                        val productOdds = individualOdds.fold(1.0) { acc, value -> acc * value }
+                        require(productOdds.isFinite() &&
+                            kotlin.math.abs(productOdds - oddsValue) / oddsValue <= 0.02) {
+                            "El producto de las cuotas individuales no coincide con la cuota total aceptada (tolerancia 2 %)."
+                        }
                         val betId = java.util.UUID.randomUUID().toString()
                         val now = System.currentTimeMillis()
-                        val legs = selectedFixtures.map { fixture ->
+                        val legs = selectedFixtures.zip(individualOdds).map { (fixture, acceptedLegOdds) ->
                             TrackedBetLegRecord(
                                 legId = java.util.UUID.randomUUID().toString(), betId = betId,
                                 fixtureId = fixture.first, homeTeam = fixture.second, awayTeam = fixture.third,
-                                market = "1X2", selection = selection, acceptedOdds = oddsValue.pow(1.0 / selectedFixtures.size)
+                                market = "1X2", selection = selection, acceptedOdds = acceptedLegOdds,
+                                modelProbability = null
                             )
                         }
                         withContext(Dispatchers.IO) {
@@ -931,7 +947,7 @@ private fun TrackedBetEntryCard() {
                             )
                         }
                         message = "Apuesta registrada: ${legs.size} selección(es), stake único €${"%.2f".format(stakeValue)}."
-                        selected = emptySet(); stake = ""; odds = ""
+                        selected = emptySet(); stake = ""; odds = ""; legOddsText = ""
                     } catch (error: Exception) {
                         message = error.message ?: "No se pudo registrar la apuesta."
                     } finally { saving = false }
@@ -967,6 +983,7 @@ private fun TrackedBetHistoryCard() {
     }
 }
 
+@Composable
 private fun ManualExecutionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

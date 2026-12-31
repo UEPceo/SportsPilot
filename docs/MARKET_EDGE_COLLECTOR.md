@@ -48,3 +48,14 @@ Daily report must include event/league coverage, expected vs received snapshots,
 
 ## Not yet production-ready
 This commit establishes the evidence model and quantitative gates. It does not claim that a 24/7 service, authenticated Bwin feed, Pinnacle latency characterization, volume measurement, complete CLV pipeline, or profitability result is operational. Those require authorized credentials, written retention rights, and measured provider data.
+
+
+## Free-tier quota and retention hardening (31 Dec 2026)
+
+The Odds API client now fails closed until it has refreshed quota state from the documented free `/v4/sports` endpoint. It reads `x-requests-remaining`, then permits one Pinnacle + 1X2 odds request only when the request can preserve a configurable reserve (default: 50 credits). A successful odds response refreshes the remaining-credit snapshot. If the request times out, returns an authorization/rate-limit error, or omits quota headers, further odds calls are blocked until the free quota endpoint is checked again. The API key is sent in the `x-api-key` header and never placed in the URL. The client also bounds response size and accepts only configured soccer league keys.
+
+The 50-credit reserve is a local safety margin, not an increase to the provider's 500-credit Starter quota. It leaves at most 450 credits available to this collector after a fresh quota check. Other uses of the same key are reflected when the provider returns the authoritative remaining-credit header. No automatic retries are performed for odds requests because a timeout may occur after credits were consumed.
+
+Raw payload retention for The Odds API is disabled by default until the account's applicable retention terms are verified. Bwin raw storage remains disabled until express written permission is obtained. Enabling either storage permission must be an explicit, documented decision; no raw response is written merely because it was fetched. API usage metadata can be recorded separately without storing response bodies.
+
+The client and these controls have deterministic mocked tests only. They do not prove that the account's free plan includes Pinnacle, nor that any selected league/bookmaker is actually returned. That can only be verified with the user's API key and a deliberately budgeted live request.

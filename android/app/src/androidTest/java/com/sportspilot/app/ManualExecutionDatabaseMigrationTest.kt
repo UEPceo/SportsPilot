@@ -66,7 +66,7 @@ class ManualExecutionDatabaseMigrationTest {
                     executionId = id, decisionKey = "decision-$id", predictionId = "prediction-$id",
                     bookmakerId = "bwin", eventId = event, marketId = "1x2", selectionId = "home",
                     referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
-                    proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.60,
+                    proposedStake = 20.0, acceptedStake = 20.0, conservativeProbability = 0.60,
                     commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.20,
                     slippageFraction = 0.0, status = "accepted", createdAtMs = now,
                     sportId = "football", riskGroupId = "match-cluster-a",
@@ -80,16 +80,17 @@ class ManualExecutionDatabaseMigrationTest {
                 ))
                 val eventRecord = ManualExecutionEventRecord("event-$id", id, "accepted", "{}", now)
                 val ledger = ManualLedgerEntryRecord("ledger-$id", "ledger-key-$id", id,
-                    "stake_debit", 30.0, -30.0, now)
+                    "stake_debit", 20.0, -20.0, now)
                 dao.insertAcceptedAtomically(record, eventRecord, ledger)
                 true
             }.getOrDefault(false)
 
             val first = async(Dispatchers.IO) { reserve("one", "event-one") }
             val second = async(Dispatchers.IO) { reserve("two", "event-two") }
-            assertEquals(1, listOf(first.await(), second.await()).count { it })
-            assertEquals(30.0, dao.openStakeForRiskGroup("match-cluster-a"), 1e-9)
-            assertEquals(30.0, dao.openStakeTotal(), 1e-9)
+            val third = async(Dispatchers.IO) { reserve("three", "event-three") }
+            assertEquals(2, listOf(first.await(), second.await(), third.await()).count { it })
+            assertEquals(40.0, dao.openStakeForRiskGroup("match-cluster-a"), 1e-9)
+            assertEquals(40.0, dao.openStakeTotal(), 1e-9)
         } finally {
             db.close()
         }
@@ -145,7 +146,7 @@ class ManualExecutionDatabaseMigrationTest {
                 executionId = "stale-execution", decisionKey = "stale-decision", predictionId = "prediction",
                 bookmakerId = "bwin", eventId = "event", marketId = "1x2", selectionId = "home",
                 referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
-                proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.6,
+                proposedStake = 20.0, acceptedStake = 20.0, conservativeProbability = 0.6,
                 commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.2,
                 slippageFraction = 0.0, status = "accepted", createdAtMs = now,
                 sportId = "football", riskGroupId = "match-cluster",

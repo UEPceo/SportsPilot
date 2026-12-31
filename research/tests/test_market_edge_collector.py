@@ -228,3 +228,20 @@ def test_rust_market_contract_fails_closed_when_delay_is_unknown():
     )
     assert len(contract) == 3
     assert not any(item["reference_eligible"] for item in contract)
+
+
+
+def test_rust_market_contract_excludes_started_events():
+    now = datetime(2026, 12, 31, 15, tzinfo=UTC)
+    observations = [
+        Observation(**{**_observation("the_odds_api:pinnacle", selection, odds, now).__dict__,
+                       "commence_at": now - timedelta(seconds=1)})
+        for selection, odds in zip(("home", "draw", "away"), (2.0, 3.5, 4.0), strict=True)
+    ]
+    assert rust_market_quote_inputs(
+        observations,
+        market_key="bwin:1x2",
+        now=now,
+        max_age=timedelta(seconds=120),
+        approved_reference_sources=frozenset({"the_odds_api:pinnacle"}),
+    ) == []

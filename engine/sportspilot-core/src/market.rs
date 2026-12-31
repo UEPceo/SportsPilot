@@ -24,28 +24,37 @@ pub struct MarketReference {
     pub dispersion: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct MarketReferenceRequest<'a> {
+    pub event_id: &'a str,
+    pub market_key: &'a str,
+    pub selection_key: &'a str,
+    pub method: DevigMethod,
+    pub now_ms: i64,
+    pub max_age_ms: i64,
+    pub expected_outcome_count: Option<usize>,
+}
+
 pub fn aggregate_reference(
     quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
     method: DevigMethod, now_ms: i64, max_age_ms: i64,
 ) -> EngineResult<MarketReference> {
-    aggregate_reference_inner(quotes, event_id, market_key, selection_key, method, now_ms, max_age_ms, None)
+    aggregate_reference_with_request(quotes, MarketReferenceRequest {
+        event_id, market_key, selection_key, method, now_ms, max_age_ms,
+        expected_outcome_count: None,
+    })
 }
 
-/// Strict variant for markets with a known number of mutually exclusive outcomes.
-/// A reference source is ignored unless it supplies the complete outcome set.
-pub fn aggregate_reference_with_outcome_count(
-    quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
-    method: DevigMethod, now_ms: i64, max_age_ms: i64, expected_outcome_count: usize,
+/// Aggregate only complete source groups; set expected_outcome_count for markets
+/// whose mutually exclusive outcome cardinality is known.
+pub fn aggregate_reference_with_request(
+    quotes: &[MarketQuote], request: MarketReferenceRequest<'_>,
 ) -> EngineResult<MarketReference> {
-    if expected_outcome_count < 2 { return Err(EngineError::IneligibleObservation); }
-    aggregate_reference_inner(quotes, event_id, market_key, selection_key, method, now_ms, max_age_ms, Some(expected_outcome_count))
-}
-
-fn aggregate_reference_inner(
-    quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
-    method: DevigMethod, now_ms: i64, max_age_ms: i64, expected_outcome_count: Option<usize>,
-) -> EngineResult<MarketReference> {
+    if request.expected_outcome_count.is_some_and(|count| count < 2) {
+        return Err(EngineError::IneligibleObservation);
+    }
     use std::collections::{BTreeMap, BTreeSet};
+    let MarketReferenceRequest { event_id, market_key, selection_key, method, now_ms, max_age_ms, expected_outcome_count } = request;
     if event_id.trim().is_empty() || market_key.trim().is_empty() || selection_key.trim().is_empty()
         || now_ms < 0 || max_age_ms < 0 {
         return Err(EngineError::InvalidStake);
@@ -171,8 +180,11 @@ mod tests {
                     reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
             }
         }
-        let reference = aggregate_reference_with_outcome_count(&quotes, "event-1", "1x2", "home",
-            DevigMethod::Power, 1_000, 200, 3).unwrap();
+        let reference = aggregate_reference_with_request(&quotes, MarketReferenceRequest {
+            event_id: "event-1", market_key: "1x2", selection_key: "home",
+            method: DevigMethod::Power, now_ms: 1_000, max_age_ms: 200,
+            expected_outcome_count: Some(3),
+        }).unwrap();
         let mut source_probabilities = Vec::new();
         for source in ["sharp-a", "sharp-b", "outlier"] {
             let odds: Vec<f64> = quotes.iter().filter(|q| q.source_id == source)
@@ -196,8 +208,11 @@ mod tests {
             }
         }
         assert_eq!(
-            aggregate_reference_with_outcome_count(&quotes, "event-1", "opaque-market-id", "home",
-                DevigMethod::Power, 1_000, 200, 3),
+            aggregate_reference_with_request(&quotes, MarketReferenceRequest {
+                event_id: "event-1", market_key: "opaque-market-id", selection_key: "home",
+                method: DevigMethod::Power, now_ms: 1_000, max_age_ms: 200,
+                expected_outcome_count: Some(3),
+            }),
             Err(EngineError::IneligibleObservation)
         );
     }

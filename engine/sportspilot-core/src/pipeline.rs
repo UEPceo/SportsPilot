@@ -2,7 +2,7 @@ use crate::{
     devig::DevigMethod,
     execution::{preflight, CircuitBreaker, HealthSnapshot, PreflightDecision, PreflightPolicy, PreflightRequest},
     ledger::{Ledger, LedgerEntry, LedgerEntryKind},
-    market::{aggregate_reference_with_outcome_count, MarketQuote, MarketReference},
+    market::{aggregate_reference_with_request, MarketQuote, MarketReference, MarketReferenceRequest},
     paper::{PaperBet, PaperBook},
     portfolio::{Exposure, PortfolioLimits},
     risk::{authorize_with_portfolio, PortfolioAuthorization, RiskConfig, RiskDecision, RiskInput},
@@ -75,8 +75,12 @@ impl PaperPipeline {
         }
         // Current SportsPilot candidate scope is 1X2: require home, draw and away
         // from every source before de-vigging, even if all sources omit the same leg.
-        let reference = match aggregate_reference_with_outcome_count(candidate.quotes, candidate.event_id, candidate.market_id,
-            candidate.selection_id, candidate.devig_method, candidate.now_ms, candidate.max_quote_age_ms, 3) {
+        let reference = match aggregate_reference_with_request(candidate.quotes, MarketReferenceRequest {
+            event_id: candidate.event_id, market_key: candidate.market_id,
+            selection_key: candidate.selection_id, method: candidate.devig_method,
+            now_ms: candidate.now_ms, max_age_ms: candidate.max_quote_age_ms,
+            expected_outcome_count: Some(3),
+        }) {
             Ok(value) => value, Err(_) => return Ok(PipelineDecision::Rejected { reason: "market_reference_unavailable" }),
         };
         if reference.source_count < 2 { return Ok(PipelineDecision::Rejected { reason: "insufficient_reference_sources" }); }

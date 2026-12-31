@@ -964,22 +964,84 @@ private fun TrackedBetHistoryCard() {
     val db = remember { TrackedBetDatabase.get(context) }
     var bets by remember { mutableStateOf(emptyList<TrackedBetRecord>()) }
     var legsByBet by remember { mutableStateOf(emptyMap<String, List<TrackedBetLegRecord>>()) }
-    LaunchedEffect(Unit) {
+
+    suspend fun refresh() {
         val loaded = withContext(Dispatchers.IO) { db.dao().allBets() }
         bets = loaded
         legsByBet = withContext(Dispatchers.IO) { loaded.associate { it.betId to db.dao().legs(it.betId) } }
     }
+
+    LaunchedEffect(Unit) { refresh() }
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Apuestas registradas", style = MaterialTheme.typography.titleMedium)
             if (bets.isEmpty()) Text("Todavía no hay apuestas registradas.")
             bets.forEach { bet ->
-                Text("${legsByBet[bet.betId]?.size ?: 0} selección(es) · ${bet.bookmaker} · stake €${"%.2f".format(bet.stake)} · cuota ${"%.2f".format(bet.acceptedCombinedOdds)} · ${bet.status}", style = MaterialTheme.typography.bodySmall)
-                legsByBet[bet.betId].orEmpty().forEach { leg ->
-                    Text("• ${leg.homeTeam} – ${leg.awayTeam}: ${leg.selection}", style = MaterialTheme.typography.labelSmall)
+                val legs = legsByBet[bet.betId].orEmpty()
+                Text("${legs.size} selección(es) · ${bet.bookmaker} · stake €${"%.2f".format(bet.stake)} · cuota ${"%.2f".format(bet.acceptedCombinedOdds)} · ${bet.status}", style = MaterialTheme.typography.bodySmall)
+                legs.forEach { leg ->
+                    Text("• ${leg.homeTeam} – ${leg.awayTeam}: ${leg.selection} · ${leg.status}", style = MaterialTheme.typography.labelSmall)
+                }
+                if (bet.status == "open" && legs.isNotEmpty()) {
+                    TrackedBetSettlementCard(bet, legs) { refresh() }
+                } else if (bet.status != "open") {
+                    Text("Retorno bruto real: €${bet.grossReturn?.let { "%.2f".format(it) } ?: "—"} · P/L: €${bet.netProfit?.let { "%.2f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TrackedBetSettlementCard(
+    bet: TrackedBetRecord,
+    legs: List<TrackedBetLegRecord>,
+    onSettled: suspend () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val db = remember { TrackedBetDatabase.get(LocalContext.current) }
+    var outcomes by remember(bet.betId) { mutableStateOf(List(legs.size) { "won" }) }
+    var gross by remember(bet.betId) { mutableStateOf("") }
+    var source by remember(bet.betId) { mutableStateOf("") }
+    var status by remember(bet.betId) { mutableStateOf("") }
+    var saving by remember(bet.betId) { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Liquidar con resultado real de la casa", style = MaterialTheme.typography.titleSmall)
+        Text("Indica el resultado de cada selección. Para anulaciones, pushes o reglas especiales, introduce el retorno bruto exacto abonado por Bwin; no se calcula multiplicando cuotas.", style = MaterialTheme.typography.bodySmall)
+        legs.forEachIndexed { index, leg ->
+            Text("Selección ${index + 1}: ${leg.homeTeam} – ${leg.awayTeam}", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("won", "lost", "void", "push").forEach { value ->
+                    androidx.compose.material3.FilterChip(
+                        selected = outcomes[index] == value,
+                        onClick = { outcomes = outcomes.toMutableList().also { it[index] = value } },
+                        label = { Text(value) }
+                    )
+                }
+            }
+        }
+        OutlinedTextField(gross, { gross = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Retorno bruto realmente abonado (€)") }, singleLine = true)
+        OutlinedTextField(source, { source = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Referencia de resultado / liquidación") }, singleLine = true)
+        Button(
+            enabled = !saving && gross.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } == true && source.isNotBlank(),
+            onClick = {
+                scope.launch {
+                    saving = true
+                    try {
+                        val actualGross = gross.replace(',', '.').toDoubleOrNull() ?: error("Retorno bruto inválido.")
+                        val ok = withContext(Dispatchers.IO) {
+                            db.dao().settleBetWithResults(bet.betId, outcomes, actualGross, System.currentTimeMillis(), source)
+                        }
+                        status = if (ok) "Liquidación guardada con retorno bruto real." else "No se pudo liquidar: la apuesta o alguna selección ya cambió de estado."
+                        if (ok) onSettled()
+                    } catch (error: Exception) {
+                        status = error.message ?: "Error al liquidar la apuesta."
+                    } finally { saving = false }
+                }
+            }
+        ) { Text(if (saving) "Guardando…" else "Confirmar liquidación") }
+        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall)
     }
 }
 

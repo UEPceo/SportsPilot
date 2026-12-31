@@ -84,19 +84,31 @@ interface TrackedBetDao {
     suspend fun allLegsForBet(betId: String): List<TrackedBetLegRecord>
 
     @Transaction
-    suspend fun recordLegResult(betId: String, legId: String, outcome: String, at: Long, source: String): Boolean {
-        require(outcome in setOf("won", "lost", "void", "push") && at > 0L && source.isNotBlank())
+    suspend fun settleBetWithResults(
+        betId: String,
+        outcomes: List<String>,
+        actualGrossReturn: Double,
+        at: Long,
+        source: String
+    ): Boolean {
+        require(outcomes.isNotEmpty() && outcomes.all { it in setOf("won", "lost", "void", "push") })
+        require(actualGrossReturn.isFinite() && actualGrossReturn >= 0.0 && at > 0L && source.isNotBlank())
         val bet = allBets().singleOrNull { it.betId == betId } ?: return false
         if (bet.status != "open") return false
-        val current = allLegsForBet(betId).singleOrNull { it.legId == legId } ?: return false
-        if (current.status != "open" || markLeg(legId, outcome, outcome) != 1) return false
-        val updated = allLegsForBet(betId)
-        if (updated.any { it.status == "open" }) return true
-        val lost = updated.any { it.status == "lost" }
-        val winningOdds = updated.filter { it.status == "won" }.fold(1.0) { acc, leg -> acc * leg.acceptedOdds }
-        val gross = if (lost) 0.0 else bet.stake * winningOdds
-        val finalStatus = if (lost) "lost" else if (gross > bet.stake) "won" else "void"
-        return settleBet(betId, finalStatus, at, gross, gross - bet.stake, source) == 1
+        val currentLegs = allLegsForBet(betId)
+        if (currentLegs.isEmpty() || currentLegs.size != outcomes.size || currentLegs.any { it.status != "open" }) return false
+        currentLegs.zip(outcomes).forEach { (leg, outcome) ->
+            if (markLeg(leg.legId, outcome, outcome) != 1) return false
+        }
+        val finalStatus = when {
+            actualGrossReturn > bet.stake -> "won"
+            actualGrossReturn == bet.stake -> "void"
+            else -> "lost"
+        }
+        return settleBet(
+            betId, finalStatus, at, actualGrossReturn,
+            actualGrossReturn - bet.stake, source.trim()
+        ) == 1
     }
 
     @Transaction

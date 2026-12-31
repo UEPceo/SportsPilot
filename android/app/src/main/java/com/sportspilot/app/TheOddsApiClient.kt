@@ -13,6 +13,17 @@ import java.time.Instant
 
 data class OddsApiSport(val key: String, val title: String, val active: Boolean)
 
+data class OddsApiReferenceOutcome(val name: String, val decimalOdds: Double)
+
+data class OddsApiReferenceEvent(
+    val providerEventId: String,
+    val homeTeam: String,
+    val awayTeam: String,
+    val commenceAtMs: Long?,
+    val marketUpdatedAtMs: Long?,
+    val outcomes: List<OddsApiReferenceOutcome>
+)
+
 data class OddsApiProbeResult(
     val events: Int,
     val pinnacleEvents: Int,
@@ -44,6 +55,70 @@ class TheOddsApiClient(
         }
         remainingCredits = response.remaining
         Triple(sports, response.remaining, response.used)
+    }
+
+    suspend fun fetchPinnacleMarkets(sportKey: String): List<OddsApiReferenceEvent> = withContext(Dispatchers.IO) {
+        require(sportKey.matches(Regex("soccer_[a-zA-Z0-9_]+"))) { "Invalid soccer sport key." }
+        val remaining = remainingCredits
+            ?: throw IllegalStateException("Refresh the free sports catalogue before spending odds credits.")
+        if (remaining - 1 < reserveCredits) {
+            throw IllegalStateException("Free-credit reserve reached. Odds request blocked.")
+        }
+        val response = request(
+            "/sports/$sportKey/odds",
+            mapOf(
+                "bookmakers" to "pinnacle",
+                "markets" to "h2h",
+                "oddsFormat" to "decimal",
+                "dateFormat" to "iso"
+            ),
+            quotaCost = 1
+        )
+        val events = JSONArray(response.body)
+        val result = mutableListOf<OddsApiReferenceEvent>()
+        for (index in 0 until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            val eventId = event.optString("id")
+            val home = event.optString("home_team")
+            val away = event.optString("away_team")
+            if (eventId.isBlank() || home.isBlank() || away.isBlank()) continue
+            val commenceAt = runCatching { Instant.parse(event.optString("commence_time")).toEpochMilli() }.getOrNull()
+            val bookmakers = event.optJSONArray("bookmakers") ?: continue
+            for (bookIndex in 0 until bookmakers.length()) {
+                val bookmaker = bookmakers.optJSONObject(bookIndex) ?: continue
+                if (bookmaker.optString("key") != "pinnacle") continue
+                val markets = bookmaker.optJSONArray("markets") ?: continue
+                for (marketIndex in 0 until markets.length()) {
+                    val market = markets.optJSONObject(marketIndex) ?: continue
+                    if (market.optString("key") != "h2h") continue
+                    val updatedAt = runCatching {
+                        Instant.parse(market.optString("last_update")).toEpochMilli()
+                    }.getOrNull()
+                    val outcomes = mutableListOf<OddsApiReferenceOutcome>()
+                    val rawOutcomes = market.optJSONArray("outcomes") ?: continue
+                    for (outcomeIndex in 0 until rawOutcomes.length()) {
+                        val outcome = rawOutcomes.optJSONObject(outcomeIndex) ?: continue
+                        val price = outcome.optDouble("price", Double.NaN)
+                        val name = outcome.optString("name")
+                        if (name.isNotBlank() && price.isFinite() && price > 1.0) {
+                            outcomes += OddsApiReferenceOutcome(name, price)
+                        }
+                    }
+                    if (outcomes.isNotEmpty()) {
+                        result += OddsApiReferenceEvent(
+                            providerEventId = eventId,
+                            homeTeam = home,
+                            awayTeam = away,
+                            commenceAtMs = commenceAt,
+                            marketUpdatedAtMs = updatedAt,
+                            outcomes = outcomes
+                        )
+                    }
+                }
+            }
+        }
+        remainingCredits = response.remaining
+        result
     }
 
     suspend fun getPinnacle1x2(sportKey: String): OddsApiProbeResult = withContext(Dispatchers.IO) {

@@ -172,13 +172,13 @@ def pinnacle_event_observations(
         for bookmaker in event.get("bookmakers", []):
             if not isinstance(bookmaker, Mapping) or bookmaker.get("key") != "pinnacle":
                 continue
-            try:
-                provider_timestamp = parse_utc(str(bookmaker.get("last_update")))
-            except ValueError:
-                provider_timestamp = None
             for market in bookmaker.get("markets", []):
                 if not isinstance(market, Mapping) or market.get("key") != "h2h":
                     continue
+                try:
+                    provider_timestamp = parse_utc(str(market.get("last_update")))
+                except ValueError:
+                    provider_timestamp = None
                 for outcome in market.get("outcomes", []):
                     if not isinstance(outcome, Mapping):
                         continue

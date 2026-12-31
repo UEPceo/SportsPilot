@@ -278,7 +278,7 @@ interface ManualExecutionDao {
     suspend fun realizedLossBetween(sinceMs: Long, untilMs: Long): Double
     @Query("SELECT * FROM manual_executions WHERE settledAtMs IS NOT NULL AND status IN ('settled_won','settled_lost') ORDER BY settledAtMs DESC LIMIT :limit")
     suspend fun recentBinarySettlements(limit: Int): List<ManualExecutionRecord>
-    @Query("""SELECT netProfit FROM (
+    @Query("""SELECT COALESCE(netProfit, 0.0) FROM (
         SELECT netProfit, settledAtMs FROM manual_executions
         WHERE settledAtMs IS NOT NULL AND status IN ('settled_won','settled_lost')
         UNION ALL

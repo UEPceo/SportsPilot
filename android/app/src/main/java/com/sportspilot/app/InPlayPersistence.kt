@@ -131,7 +131,13 @@ data class InPlayManagementPolicy(
     val minAdditionalStake: Double,
     val maxAdditionalStake: Double,
     val maxAdditionalBankrollFraction: Double,
+    val fractionalKelly: Double,
+    val maxTotalExposure: Double,
     val maxEventExposure: Double,
+    val maxSportExposure: Double,
+    val maxMarketExposure: Double,
+    val maxBookmakerExposure: Double,
+    val maxRiskGroupExposure: Double,
     val closeAdvantage: Double,
     val costsPerUnit: Double
 )
@@ -153,7 +159,13 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
             !policy.minAdditionalStake.isFinite() || policy.minAdditionalStake < 0.0 ||
             !policy.maxAdditionalStake.isFinite() || policy.maxAdditionalStake < 0.0 ||
             !policy.maxAdditionalBankrollFraction.isFinite() || policy.maxAdditionalBankrollFraction !in 0.0..1.0 ||
+            !policy.fractionalKelly.isFinite() || policy.fractionalKelly !in 0.0..1.0 ||
+            !policy.maxTotalExposure.isFinite() || policy.maxTotalExposure < 0.0 ||
             !policy.maxEventExposure.isFinite() || policy.maxEventExposure < 0.0 ||
+            !policy.maxSportExposure.isFinite() || policy.maxSportExposure < 0.0 ||
+            !policy.maxMarketExposure.isFinite() || policy.maxMarketExposure < 0.0 ||
+            !policy.maxBookmakerExposure.isFinite() || policy.maxBookmakerExposure < 0.0 ||
+            !policy.maxRiskGroupExposure.isFinite() || policy.maxRiskGroupExposure < 0.0 ||
             !policy.closeAdvantage.isFinite() || policy.closeAdvantage < 0.0 ||
             !policy.costsPerUnit.isFinite() || policy.costsPerUnit !in 0.0..1.0
         ) return InPlayEvaluationResult.Rejected("invalid_in_play_management_policy")
@@ -163,8 +175,7 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
         if (positions.isEmpty()) return InPlayEvaluationResult.Evaluated(0)
         val account = dao.paperAccount("primary")
             ?: return InPlayEvaluationResult.Rejected("paper_account_not_initialized")
-        val eventExposure = dao.paperExposure("event", eventId)?.amount ?: 0.0
-        val remainingEventCapacity = (policy.maxEventExposure - eventExposure).coerceAtLeast(0.0)
+
         var persisted = 0
         for (position in positions) {
             val prediction = dao.inPlayPrediction(position.idempotencyKey, state.eventSequence) ?: continue
@@ -176,6 +187,12 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
             val quoteAge = nowMs - quote.lastSeenAtMs
             val modelAge = nowMs - prediction.predictedAtMs
             if (stateAge < 0L || quoteAge < 0L || modelAge < 0L) continue
+            val remainingTotal = (policy.maxTotalExposure - account.totalExposure).coerceAtLeast(0.0)
+            val remainingEvent = (policy.maxEventExposure - (dao.paperExposure("event", eventId)?.amount ?: 0.0)).coerceAtLeast(0.0)
+            val remainingSport = (policy.maxSportExposure - (dao.paperExposure("sport", position.sportId)?.amount ?: 0.0)).coerceAtLeast(0.0)
+            val remainingMarket = (policy.maxMarketExposure - (dao.paperExposure("market", position.marketId)?.amount ?: 0.0)).coerceAtLeast(0.0)
+            val remainingBookmaker = (policy.maxBookmakerExposure - (dao.paperExposure("bookmaker", position.bookmakerId)?.amount ?: 0.0)).coerceAtLeast(0.0)
+            val remainingRiskGroup = (policy.maxRiskGroupExposure - (dao.paperExposure("risk_group", position.riskGroupId)?.amount ?: 0.0)).coerceAtLeast(0.0)
             val request = JSONObject().apply {
                 put("position", JSONObject().apply {
                     put("position_id", position.idempotencyKey)
@@ -214,7 +231,13 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
                     put("max_additional_stake", policy.maxAdditionalStake)
                     put("max_additional_bankroll_fraction", policy.maxAdditionalBankrollFraction)
                     put("available_bankroll", account.bankrollBalance)
-                    put("remaining_event_risk_capacity", remainingEventCapacity)
+                    put("fractional_kelly", policy.fractionalKelly)
+                    put("remaining_total_risk_capacity", remainingTotal)
+                    put("remaining_event_risk_capacity", remainingEvent)
+                    put("remaining_sport_risk_capacity", remainingSport)
+                    put("remaining_market_risk_capacity", remainingMarket)
+                    put("remaining_bookmaker_risk_capacity", remainingBookmaker)
+                    put("remaining_risk_group_capacity", remainingRiskGroup)
                     put("close_advantage", policy.closeAdvantage)
                 })
             }

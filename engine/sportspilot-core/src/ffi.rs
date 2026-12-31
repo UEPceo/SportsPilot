@@ -247,7 +247,7 @@ mod tests {
         let input = r#"{
             "position":{"position_id":"paper-1","original_stake":10.0,"potential_return":22.0,"cashout_available":true,"cashout_value":12.0,"additional_stake_already_added":0.0},
             "snapshot":{"event_sequence":42,"observed_at_ms":9950,"now_ms":10000,"phase":"second_half","minute":67,"home_score":1,"away_score":0,"home_red_cards":0,"away_red_cards":0,"updated_probability":0.70,"probability_standard_error":0.02,"decimal_odds_now":1.80,"costs_per_unit":0.01,"quote_age_ms":50,"model_age_ms":50,"feed_healthy":true,"market_open":true,"state_evidence_id":"fixture-state-42"},
-            "policy":{"max_snapshot_age_ms":1000,"max_model_age_ms":1000,"uncertainty_z":1.0,"min_additional_net_ev":0.05,"min_additional_stake":1.0,"max_additional_stake":10.0,"max_additional_bankroll_fraction":0.02,"available_bankroll":1000.0,"remaining_event_risk_capacity":8.0,"close_advantage":0.50}
+            "policy":{"max_snapshot_age_ms":1000,"max_model_age_ms":1000,"uncertainty_z":1.0,"min_additional_net_ev":0.05,"min_additional_stake":1.0,"max_additional_stake":10.0,"max_additional_bankroll_fraction":0.02,"available_bankroll":1000.0,"fractional_kelly":0.25,"remaining_total_risk_capacity":20.0,"remaining_event_risk_capacity":8.0,"remaining_sport_risk_capacity":12.0,"remaining_market_risk_capacity":12.0,"remaining_bookmaker_risk_capacity":12.0,"remaining_risk_group_capacity":12.0,"close_advantage":0.50}
         }"#;
         let output = evaluate_in_play_json(input);
         assert!(output.contains(r#""action":"add_exposure""#));

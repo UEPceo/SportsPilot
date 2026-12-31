@@ -58,7 +58,13 @@ pub struct InPlayPolicy {
     pub max_additional_stake: f64,
     pub max_additional_bankroll_fraction: f64,
     pub available_bankroll: f64,
+    pub fractional_kelly: f64,
+    pub remaining_total_risk_capacity: f64,
     pub remaining_event_risk_capacity: f64,
+    pub remaining_sport_risk_capacity: f64,
+    pub remaining_market_risk_capacity: f64,
+    pub remaining_bookmaker_risk_capacity: f64,
+    pub remaining_risk_group_capacity: f64,
     /// Minimum cash-out advantage over expected hold value required to recommend closing.
     pub close_advantage: f64,
 }
@@ -125,7 +131,14 @@ pub fn evaluate_in_play(
         || !finite_nonnegative(policy.max_additional_bankroll_fraction)
         || policy.max_additional_bankroll_fraction > 1.0
         || !finite_nonnegative(policy.available_bankroll)
+        || !finite_nonnegative(policy.fractional_kelly)
+        || policy.fractional_kelly > 1.0
+        || !finite_nonnegative(policy.remaining_total_risk_capacity)
         || !finite_nonnegative(policy.remaining_event_risk_capacity)
+        || !finite_nonnegative(policy.remaining_sport_risk_capacity)
+        || !finite_nonnegative(policy.remaining_market_risk_capacity)
+        || !finite_nonnegative(policy.remaining_bookmaker_risk_capacity)
+        || !finite_nonnegative(policy.remaining_risk_group_capacity)
         || !finite_nonnegative(policy.close_advantage)
         || policy.max_snapshot_age_ms < 0
         || policy.max_model_age_ms < 0
@@ -203,9 +216,23 @@ pub fn evaluate_in_play(
         conservative_probability * snapshot.decimal_odds_now - 1.0 - snapshot.costs_per_unit;
     let remaining_additional_cap =
         (policy.max_additional_stake - position.additional_stake_already_added).max(0.0);
+    let effective_win_profit = snapshot.decimal_odds_now - 1.0 - snapshot.costs_per_unit;
+    let kelly_denominator = (1.0 + snapshot.costs_per_unit) * effective_win_profit;
+    let full_kelly = if kelly_denominator > 0.0 {
+        (incremental_net_ev / kelly_denominator).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let kelly_stake = policy.available_bankroll * policy.fractional_kelly * full_kelly;
     let add_capacity = remaining_additional_cap
         .min(policy.available_bankroll * policy.max_additional_bankroll_fraction)
-        .min(policy.remaining_event_risk_capacity);
+        .min(policy.remaining_total_risk_capacity)
+        .min(policy.remaining_event_risk_capacity)
+        .min(policy.remaining_sport_risk_capacity)
+        .min(policy.remaining_market_risk_capacity)
+        .min(policy.remaining_bookmaker_risk_capacity)
+        .min(policy.remaining_risk_group_capacity)
+        .min(kelly_stake);
     if incremental_net_ev >= policy.min_additional_net_ev
         && add_capacity >= policy.min_additional_stake
     {
@@ -278,7 +305,13 @@ mod tests {
             max_additional_stake: 10.0,
             max_additional_bankroll_fraction: 0.02,
             available_bankroll: 1_000.0,
+            fractional_kelly: 0.25,
+            remaining_total_risk_capacity: 20.0,
             remaining_event_risk_capacity: 8.0,
+            remaining_sport_risk_capacity: 12.0,
+            remaining_market_risk_capacity: 12.0,
+            remaining_bookmaker_risk_capacity: 12.0,
+            remaining_risk_group_capacity: 12.0,
             close_advantage: 0.50,
         }
     }

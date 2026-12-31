@@ -12,9 +12,9 @@ class ReferenceOpportunityEngineTest {
         awayTeamId = 20,
         homeTeamName = "Real Madrid",
         awayTeamName = "FC Barcelona",
-        homeProbability = 0.50,
-        drawProbability = 0.25,
-        awayProbability = 0.25,
+        homeProbability = 0.53,
+        drawProbability = 0.24,
+        awayProbability = 0.23,
         expectedHomeGoals = 1.8,
         expectedAwayGoals = 1.1,
         trainingMatches = 120,
@@ -67,7 +67,7 @@ class ReferenceOpportunityEngineTest {
     }
 
     @Test fun neverCallsReferencePriceExecutable() {
-        val result = ReferenceOpportunityEngine.evaluate(estimate, event(), now)
+        val result = ReferenceOpportunityEngine.evaluate(estimate, event(), now + 86_400_000L, now)
         assertTrue(result.opportunities.all { it.status == "research_candidate" || it.status == "below_research_threshold" })
     }
 }

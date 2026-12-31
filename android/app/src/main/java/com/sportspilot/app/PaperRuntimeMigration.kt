@@ -1,0 +1,20 @@
+package com.sportspilot.app
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE current_quotes ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'bwin'")
+        db.execSQL("ALTER TABLE quote_snapshots ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'bwin'")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_runtime_account (runtimeId TEXT NOT NULL, initialBankroll REAL NOT NULL, bankrollBalance REAL NOT NULL, totalExposure REAL NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(runtimeId))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_circuit_state (runtimeId TEXT NOT NULL, isTripped INTEGER NOT NULL, reason TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, rearmedAtMs INTEGER, PRIMARY KEY(runtimeId))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_exposure (scopeType TEXT NOT NULL, scopeId TEXT NOT NULL, amount REAL NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(scopeType, scopeId))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_decisions (idempotencyKey TEXT NOT NULL, runtimeId TEXT NOT NULL, predictionId TEXT NOT NULL, quoteKey TEXT NOT NULL, eventId TEXT NOT NULL, sportId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL, bookmakerId TEXT NOT NULL, riskGroupId TEXT NOT NULL, fairProbability REAL NOT NULL, modelProbability REAL NOT NULL, marketEdge REAL NOT NULL, executableOdds REAL NOT NULL, netEv REAL NOT NULL, stake REAL NOT NULL, quoteAgeMs INTEGER NOT NULL, quoteToPreflightLatencyMs INTEGER NOT NULL, status TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_paper_decisions_predictionId ON paper_decisions(predictionId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_paper_decisions_createdAtMs ON paper_decisions(createdAtMs)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_ledger_entries (entryId TEXT NOT NULL, idempotencyKey TEXT NOT NULL, betId TEXT NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, balanceAfter REAL NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(entryId))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_paper_ledger_entries_idempotencyKey ON paper_ledger_entries(idempotencyKey)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_paper_ledger_entries_betId ON paper_ledger_entries(betId)")
+    }
+}

@@ -46,7 +46,8 @@ data class CurrentQuoteRecord(
     val isOpen: Boolean,
     val rawJson: String,
     val lastSeenAtMs: Long,
-    val providerTimestampMs: Long?
+    val providerTimestampMs: Long?,
+    val sourceId: String = "bwin"
 )
 
 @Entity(tableName = "quote_snapshots", indices = [Index("fixtureId"), Index("selectionId"), Index("receivedAtMs")])
@@ -90,6 +91,63 @@ interface SportsPilotDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSyncState(record: ProviderSyncState)
+
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPaperAccountIfAbsent(record: PaperRuntimeAccountRecord): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPaperCircuitIfAbsent(record: PaperCircuitStateRecord): Long
+    @Query("SELECT * FROM paper_runtime_account WHERE runtimeId = :runtimeId LIMIT 1")
+    suspend fun paperAccount(runtimeId: String = "primary"): PaperRuntimeAccountRecord?
+    @Query("SELECT * FROM paper_circuit_state WHERE runtimeId = :runtimeId LIMIT 1")
+    suspend fun paperCircuit(runtimeId: String = "primary"): PaperCircuitStateRecord?
+    @Query("SELECT * FROM paper_exposure WHERE scopeType = :scopeType AND scopeId = :scopeId LIMIT 1")
+    suspend fun paperExposure(scopeType: String, scopeId: String): PaperExposureRecord?
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPaperDecision(record: PaperDecisionRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPaperLedgerEntry(record: PaperLedgerEntryRecord)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaperAccount(record: PaperRuntimeAccountRecord)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaperCircuit(record: PaperCircuitStateRecord)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPaperExposure(record: PaperExposureRecord)
+    @Query("UPDATE paper_circuit_state SET isTripped = 1, reason = :reason, updatedAtMs = :nowMs WHERE runtimeId = :runtimeId")
+    suspend fun tripPaperCircuit(runtimeId: String = "primary", reason: String, nowMs: Long): Int
+    @Query("UPDATE paper_circuit_state SET isTripped = 0, reason = '', rearmedAtMs = :nowMs, updatedAtMs = :nowMs WHERE runtimeId = :runtimeId AND isTripped = 1")
+    suspend fun manuallyRearmPaperCircuit(runtimeId: String = "primary", nowMs: Long): Int
+    @Transaction
+    suspend fun initializePaperRuntime(account: PaperRuntimeAccountRecord, circuit: PaperCircuitStateRecord) {
+        insertPaperAccountIfAbsent(account)
+        insertPaperCircuitIfAbsent(circuit)
+    }
+    @Transaction
+    suspend fun recordPaperDecisionAtomically(decision: PaperDecisionRecord, ledgerEntry: PaperLedgerEntryRecord, limits: PaperReservationLimits): Boolean {
+        if (decision.idempotencyKey.isBlank() || !decision.stake.isFinite() || decision.stake <= 0.0 ||
+            decision.createdAtMs <= 0L || listOf(limits.maxTotalExposure, limits.maxEventExposure,
+            limits.maxSportExposure, limits.maxMarketExposure, limits.maxBookmakerExposure,
+            limits.maxRiskGroupExposure).any { !it.isFinite() || it < 0.0 }) return false
+        val account = paperAccount(decision.runtimeId) ?: return false
+        val circuit = paperCircuit(decision.runtimeId) ?: return false
+        if (circuit.isTripped || account.bankrollBalance < decision.stake ||
+            account.totalExposure + decision.stake > limits.maxTotalExposure) return false
+        if (paperExposure("event", decision.eventId)?.amount.orZero() + decision.stake > limits.maxEventExposure ||
+            paperExposure("sport", decision.sportId)?.amount.orZero() + decision.stake > limits.maxSportExposure ||
+            paperExposure("market", decision.marketId)?.amount.orZero() + decision.stake > limits.maxMarketExposure ||
+            paperExposure("bookmaker", decision.bookmakerId)?.amount.orZero() + decision.stake > limits.maxBookmakerExposure ||
+            paperExposure("risk_group", decision.riskGroupId)?.amount.orZero() + decision.stake > limits.maxRiskGroupExposure) return false
+        insertPaperDecision(decision)
+        insertPaperLedgerEntry(ledgerEntry.copy(balanceAfter = account.bankrollBalance - decision.stake))
+        upsertPaperAccount(account.copy(bankrollBalance = account.bankrollBalance - decision.stake,
+            totalExposure = account.totalExposure + decision.stake, updatedAtMs = decision.createdAtMs))
+        listOf("event" to decision.eventId, "sport" to decision.sportId, "market" to decision.marketId,
+            "bookmaker" to decision.bookmakerId, "risk_group" to decision.riskGroupId).forEach { (type, id) ->
+            val current = paperExposure(type, id)?.amount.orZero()
+            upsertPaperExposure(PaperExposureRecord(type, id, current + decision.stake, decision.createdAtMs))
+        }
+        return true
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertModel(record: ModelRegistryRecord)
@@ -206,9 +264,14 @@ interface SportsPilotDao {
         ProviderSyncState::class,
         ModelRegistryRecord::class,
         FeatureSnapshotRecord::class,
-        PredictionRecord::class
+        PredictionRecord::class,
+        PaperRuntimeAccountRecord::class,
+        PaperCircuitStateRecord::class,
+        PaperExposureRecord::class,
+        PaperDecisionRecord::class,
+        PaperLedgerEntryRecord::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class SportsPilotDatabase : RoomDatabase() {
@@ -224,7 +287,7 @@ abstract class SportsPilotDatabase : RoomDatabase() {
                     SportsPilotDatabase::class.java,
                     "sportspilot.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

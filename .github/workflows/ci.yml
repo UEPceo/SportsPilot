@@ -56,6 +56,14 @@ jobs:
           key: sportspilot-debug-signing-key-v1
       - name: Run Android unit tests and assemble APK
         run: gradle --no-daemon --no-parallel --max-workers=2 testDebugUnitTest assembleDebug
+      - name: Publish installable debug APK
+        if: always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-debug-v${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Run Room migration and concurrency instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -71,14 +79,6 @@ jobs:
       - name: Capture Android diagnostics on failure
         if: failure()
         run: timeout 30s adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true
-      - name: Publish installable debug APK
-        if: always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: sportspilot-android-debug-v${{ github.run_number }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
       - name: Publish Android diagnostics
         if: failure() && hashFiles('android-instrumentation-logcat.txt') != ''
         uses: actions/upload-artifact@v4

@@ -113,6 +113,9 @@ data class BankrollAccountRecord(
 )
 
 
+
+@Dao
+interface ManualExecutionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTrackedBet(record: TrackedBetRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -192,8 +195,6 @@ data class BankrollAccountRecord(
         return true
     }
 
-@Dao
-interface ManualExecutionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertExecution(record: ManualExecutionRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)

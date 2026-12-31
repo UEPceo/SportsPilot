@@ -103,7 +103,7 @@ private fun SportsPilotApp() {
                     "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard() }
                     "Riesgo" -> { PageHeading("Bankroll & Risk", "Saldo completo y exposición abierta."); BankrollCard() }
                     "Lab" -> SportsPilotLab()
-                    "Ajustes" -> { PageHeading("Conexiones", "Fuentes y credenciales seguras."); BwinConnectionCard(); OddsApiConnectionCard() }
+                    "Ajustes" -> { PageHeading("Conexiones", "Fuentes y credenciales seguras."); BwinConnectionCard(); OddsApiConnectionCard(); FootballDataConnectionCard() }
                 }
                 Text("SPORTSPILOT · LIVE MANUAL · SIN APUESTAS AUTOMÁTICAS", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
@@ -509,6 +509,68 @@ private fun OddsApiConnectionCard() {
                 quota = "Cuota no consultada."
                 status = "Clave eliminada del almacenamiento seguro."
             }) { Text("Eliminar API key") }
+        }
+    }
+}
+
+
+@Composable
+private fun FootballDataConnectionCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var token by remember { mutableStateOf(runCatching { FootballDataCredentialStore.load(context) }.getOrNull().orEmpty()) }
+    var snapshot by remember { mutableStateOf<FootballDataSnapshot?>(null) }
+    var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar LaLiga.") }
+    var busy by remember { mutableStateOf(false) }
+    val season = remember { val today = java.time.LocalDate.now(); if (today.monthValue >= 7) today.year else today.year - 1 }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("football-data.org · LaLiga", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Datos oficiales de competición, clasificación y partidos. El token se cifra con Android Keystore. " +
+                    "Cada actualización manual realiza 2 peticiones (clasificación y calendario/resultados); no se ejecuta en segundo plano.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = token, onValueChange = { token = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("API token (football-data.org)") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true
+            )
+            Button(enabled = !busy && token.isNotBlank(), onClick = {
+                scope.launch {
+                    busy = true
+                    snapshot = null
+                    status = "Validando token y consultando LaLiga…"
+                    try {
+                        val result = withContext(Dispatchers.IO) {
+                            FootballDataCredentialStore.save(context, token.trim())
+                            FootballDataAndroidClient(token.trim()).loadLaLiga(season)
+                        }
+                        snapshot = result
+                        status = "Conexión correcta · temporada ${result.season}/${result.season + 1} · datos recibidos."
+                    } catch (error: Exception) {
+                        status = error.message ?: "No se pudo consultar football-data.org."
+                    } finally { busy = false }
+                }
+            }) { if (busy) CircularProgressIndicator() else Text("Guardar token y actualizar LaLiga") }
+            snapshot?.let { data ->
+                Text("Clasificación · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
+                data.standings.take(10).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Text("Partidos: ${data.matches} · Finalizados: ${data.finishedMatches} · Pendientes/en juego: ${data.upcomingMatches}", style = MaterialTheme.typography.bodySmall)
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            Button(enabled = !busy, onClick = {
+                try {
+                    FootballDataCredentialStore.clear(context)
+                    token = ""; snapshot = null
+                    status = "Token eliminado del almacenamiento seguro."
+                } catch (error: Exception) {
+                    status = error.message ?: "No se pudo eliminar el token."
+                }
+            }) { Text("Eliminar token") }
         }
     }
 }

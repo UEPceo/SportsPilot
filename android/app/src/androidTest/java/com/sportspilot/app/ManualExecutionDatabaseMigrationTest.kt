@@ -17,7 +17,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class ManualExecutionDatabaseMigrationTest {
     @Test
-    fun migratesV1ToV5AndPreservesLegacyExecution() = runBlocking {
+    fun migratesV1ToV6AndPreservesLegacyExecution() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "manual-migration-${UUID.randomUUID()}.db"
         val file = context.getDatabasePath(name)
@@ -37,7 +37,7 @@ class ManualExecutionDatabaseMigrationTest {
         raw.close()
 
         val migrated = Room.databaseBuilder(context, ManualExecutionDatabase::class.java, name)
-            .addMigrations(ManualExecutionDatabase.MIGRATION_1_2, ManualExecutionDatabase.MIGRATION_2_3, ManualExecutionDatabase.MIGRATION_3_4, ManualExecutionDatabase.MIGRATION_4_5)
+            .addMigrations(ManualExecutionDatabase.MIGRATION_1_2, ManualExecutionDatabase.MIGRATION_2_3, ManualExecutionDatabase.MIGRATION_3_4, ManualExecutionDatabase.MIGRATION_4_5, ManualExecutionDatabase.MIGRATION_5_6)
             .build()
         try {
             val row = migrated.dao().execution("legacy-e1")
@@ -214,6 +214,60 @@ class ManualExecutionDatabaseMigrationTest {
             assertEquals(false, accepted)
             assertEquals("accepted", dao.execution("valid-execution")?.status)
             assertEquals(1, dao.allLedgerEntries().size)
+        } finally {
+            db.close()
+        }
+    }
+
+
+    @Test
+    fun trackedComboUsesSharedBankrollAndSettlesExactlyOnce() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            val betId = "combo-ledger-test"
+            val bet = TrackedBetRecord(betId, "bwin", 10.0, 6.0, "open", 2_000L)
+            val legs = listOf(
+                TrackedBetLegRecord("combo-leg-a", betId, "fixture-a", "Home A", "Away A", "1X2", "Home", 2.0, null),
+                TrackedBetLegRecord("combo-leg-b", betId, "fixture-b", "Home B", "Away B", "1X2", "Away", 3.0, null)
+            )
+            assertEquals(true, dao.createTrackedBetAtomically(bet, legs))
+            assertEquals(-10.0, dao.ledgerDelta(), 1e-9)
+            assertEquals(10.0, dao.openStakeTotal(), 1e-9)
+            assertEquals(10.0, dao.openStakeForEvent("fixture-a"), 1e-9)
+            assertEquals(10.0, dao.openStakeForBookmaker("bwin"), 1e-9)
+
+            assertEquals(true, dao.settleTrackedBetAtomically(
+                betId, listOf("won", "won"), 58.0, 3_000L, "bwin-settlement-123"
+            ))
+            assertEquals(48.0, dao.ledgerDelta(), 1e-9)
+            assertEquals(0.0, dao.openStakeTotal(), 1e-9)
+            assertEquals(false, dao.settleTrackedBetAtomically(
+                betId, listOf("won", "won"), 58.0, 4_000L, "duplicate-settlement"
+            ))
+            assertEquals(48.0, dao.ledgerDelta(), 1e-9)
+            assertEquals(48.0, dao.trackedBet(betId)?.netProfit ?: Double.NaN, 1e-9)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun rejectsTrackedBetWhenBankrollIsMissingOrStakeExceedsRiskCap() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            val betId = "combo-risk-test"
+            val bet = TrackedBetRecord(betId, "bwin", 25.0, 2.0, "open", 2_000L)
+            val leg = TrackedBetLegRecord("combo-risk-leg", betId, "fixture", "Home", "Away", "1X2", "Home", 2.0, null)
+            assertEquals(false, dao.createTrackedBetAtomically(bet, listOf(leg)))
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            assertEquals(false, dao.createTrackedBetAtomically(bet, listOf(leg)))
+            assertEquals(0.0, dao.ledgerDelta(), 1e-9)
+            assertEquals(0, dao.allTrackedBets().size)
         } finally {
             db.close()
         }

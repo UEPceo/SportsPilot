@@ -152,3 +152,74 @@ pub fn evaluate_json(input: &str) -> String {
     });
     match result { Ok(Ok(json))=>json, _=>r#"{"status":"error","reason":"invalid_request"}"#.to_owned() }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn request() -> EvaluateRequest {
+        let mut market_quotes = Vec::new();
+        for (source, home, draw, away) in [
+            ("sharp-a", 2.10, 3.40, 3.80),
+            ("sharp-b", 2.12, 3.45, 3.75),
+        ] {
+            for (selection, odds) in [("home", home), ("draw", draw), ("away", away)] {
+                market_quotes.push(MarketQuoteInput {
+                    source_id: source.into(), event_id: "event-1".into(),
+                    market_key: "winner".into(), selection_key: selection.into(),
+                    decimal_odds: odds, observed_at_ms: 9_900, received_at_ms: 9_950,
+                    available: true, is_exchange: false, commission_rate: 0.0,
+                });
+            }
+        }
+        EvaluateRequest {
+            event_id:"event-1".into(), sport:"football".into(), market_id:"winner".into(),
+            selection_id:"home".into(), bookmaker_id:"bwin".into(), model_id:"model-1".into(),
+            model_version:"v1".into(), model_eligible:true, probability:0.68,
+            probability_standard_error:0.01, uncertainty_z:1.0, decimal_odds:2.2,
+            expected_odds:2.2, costs_per_unit:0.01, quote_observed_at_ms:9_950,
+            now_ms:10_000, max_quote_age_ms:500, request_latency_ms:40,
+            max_request_latency_ms:200, max_price_deterioration:0.03,
+            minimum_market_edge:0.03, maximum_reference_dispersion:0.05,
+            devig_method:"power".into(), market_quotes, min_net_ev:0.02,
+            bankroll:1_000.0, current_exposure:0.0, fractional_kelly:0.1,
+            max_stake_fraction:0.02, min_stake:1.0, max_stake:20.0,
+            max_total_exposure_fraction:0.1, market_open:true,
+            consecutive_losses:0, intraday_drawdown:0.01, weekly_drawdown:0.02,
+            feed_error_rate:0.01, balance_discrepancy:0.0,
+            max_consecutive_losses:4, max_intraday_drawdown:0.1,
+            max_weekly_drawdown:0.2, max_feed_error_rate:0.2,
+            max_balance_discrepancy:0.01,
+        }
+    }
+    #[test]
+    fn full_pipeline_approves_with_two_complete_fresh_sources() {
+        let response = evaluate_request(request());
+        assert_eq!(response.status, "approved");
+        assert_eq!(response.reference_source_count, Some(2));
+        assert!(response.market_edge.unwrap() > 0.03);
+        assert!(response.stake.unwrap() > 0.0);
+    }
+    #[test]
+    fn full_pipeline_fails_closed_without_two_sources() {
+        let mut input = request();
+        input.market_quotes.retain(|q| q.source_id == "sharp-a");
+        assert_eq!(evaluate_request(input).reason.as_deref(), Some("insufficient_fresh_market_sources"));
+    }
+    #[test]
+    fn full_pipeline_fails_closed_on_breaker_trip() {
+        let mut input = request();
+        input.feed_error_rate = 0.5;
+        assert_eq!(evaluate_request(input).reason.as_deref(), Some("circuit_breaker_tripped_or_invalid"));
+    }
+    #[test]
+    fn full_pipeline_rejects_price_deterioration() {
+        let mut input = request();
+        input.decimal_odds = 2.0;
+        assert_eq!(evaluate_request(input).reason.as_deref(), Some("price_deteriorated"));
+    }
+    #[test]
+    fn invalid_json_fails_closed() {
+        assert!(evaluate_json("{not-json").contains(r#""status":"error""#));
+    }
+}

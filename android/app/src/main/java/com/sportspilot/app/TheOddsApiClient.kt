@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -129,15 +130,29 @@ class TheOddsApiClient(
             connection.instanceFollowRedirects = false
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("x-api-key", apiKey)
-            val status = connection.responseCode
+            val status = try {
+                connection.responseCode
+            } catch (error: IOException) {
+                if (quotaCost > 0) remainingCredits = null
+                throw IllegalStateException("The Odds API connection failed; refresh quota before retrying.", error)
+            }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
-            if (bytes.size > 8_000_000) throw IllegalStateException("Odds API response exceeded 8 MB.")
+            val bytes = try {
+                stream?.use { it.readBytes() } ?: ByteArray(0)
+            } catch (error: IOException) {
+                if (quotaCost > 0) remainingCredits = null
+                throw IllegalStateException("The Odds API response was interrupted; refresh quota before retrying.", error)
+            }
+            if (bytes.size > 8_000_000) {
+                if (quotaCost > 0) remainingCredits = null
+                throw IllegalStateException("Odds API response exceeded 8 MB; refresh quota before retrying.")
+            }
             if (status !in 200..299) {
+                remainingCredits = if (status == 429) 0 else null
                 val safeMessage = when (status) {
                     401, 403 -> "The Odds API rejected the key or account authorization (HTTP $status)."
                     429 -> "The Odds API rate or usage limit was reached (HTTP 429)."
-                    else -> "The Odds API request failed (HTTP $status)."
+                    else -> "The Odds API request failed (HTTP $status); quota must be refreshed."
                 }
                 throw IllegalStateException(safeMessage)
             }

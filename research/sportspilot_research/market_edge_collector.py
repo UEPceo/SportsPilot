@@ -151,9 +151,15 @@ def net_ev(probability: float, decimal_odds: float, commission: float) -> float:
 class SQLiteObservationStore:
     """Append-only evidence store. Bwin raw persistence requires separate written permission."""
 
-    def __init__(self, path: str | Path, bwin_storage_permission: bool = False) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        bwin_storage_permission: bool = False,
+        odds_api_storage_permission: bool = False,
+    ) -> None:
         self.path = str(path)
         self.bwin_storage_permission = bwin_storage_permission
+        self.odds_api_storage_permission = odds_api_storage_permission
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(self.path)
         self.connection.row_factory = sqlite3.Row

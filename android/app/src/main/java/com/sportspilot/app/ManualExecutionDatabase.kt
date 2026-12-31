@@ -222,6 +222,7 @@ interface ManualExecutionDao {
             !record.quoteObservedOdds.isFinite() || record.quoteObservedOdds <= 1.0 ||
             record.quoteObservedOdds < record.minimumAcceptableOdds ||
             record.acceptedOdds < record.minimumAcceptableOdds ||
+            record.netEvAtAcceptedPrice + 1e-9 < record.minimumNetEv ||
             record.acceptedStake > equity * 0.02 + 1e-8 ||
             openTotal + record.acceptedStake > equity * 0.20 + 1e-8 ||
             eventOpen + record.acceptedStake > equity * 0.05 + 1e-8 ||

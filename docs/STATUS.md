@@ -37,7 +37,7 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Manual execution carries sport and explicit risk-group identity into Room v4; migration 3→4 maps legacy unknown dimensions to a conservative legacy_unknown bucket, counted against every new sport/risk-group cap.
 - Sizing caps exposure by event, sport, market, bookmaker, explicit risk group and total portfolio. It uses 0.25× Kelly and a 2% single-bet cap.
 - New stakes are blocked if projected realized-loss budget plus proposed stake exceeds 3% of equity in rolling 24 hours or 6% in seven days, or after four consecutive settled losses. These are conservative initial guardrails, not empirically optimized thresholds.
-- Manual acceptance captures a fresh, open, identity-matched Bwin quote no older than 30 seconds, including quote key/source/price/receipt time; the final transaction rechecks that evidence, accepted-price floor, exposure and loss limits. Bookmaker acceptance remains user-attested.
+- Manual acceptance captures a fresh, open, identity-matched Bwin quote no older than 30 seconds, including quote key/source/price/receipt time. The manual-ledger transaction revalidates the captured evidence fields, accepted-price floor, exposure and loss limits, but cannot atomically compare against the latest quote row because quote ingestion and manual execution currently use separate Room databases. Closing that cross-database freshness race remains a release blocker. Bookmaker acceptance remains user-attested.
 - Instrumented Android tests now cover the v3→v4 schema migration and concurrent risk-group reservations; the full v1→v4 migration chain and physical-device validation remain pending.
 
 ## Manual bet capture UX (2026-12-31)

@@ -89,6 +89,86 @@ class ManualExecutionDatabaseMigrationTest {
         }
     }
 
+    @Test
+    fun rejectsNonFiniteAcceptedStakeWithoutWritingLedger() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            val now = 100_000L
+            val record = ManualExecutionRecord(
+                executionId = "bad-execution", decisionKey = "bad-decision", predictionId = "prediction",
+                bookmakerId = "bwin", eventId = "event", marketId = "1x2", selectionId = "home",
+                referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
+                proposedStake = 30.0, acceptedStake = Double.NaN, conservativeProbability = 0.6,
+                commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.2,
+                slippageFraction = 0.0, status = "accepted", createdAtMs = now,
+                sportId = "football", riskGroupId = "match-cluster",
+                executionQuoteKey = "quote", quoteObservedAtMs = now - 1_000L,
+                quoteObservedOdds = 2.0, quoteSourceId = "bwin"
+            )
+            val event = ManualExecutionEventRecord("event-accepted", "bad-execution", "accepted", "{}", now)
+            val ledger = ManualLedgerEntryRecord(
+                "ledger-bad", "bad-execution:stake_debit", "bad-execution",
+                "stake_debit", Double.NaN, Double.NaN, now
+            )
+            val rejected = runCatching { dao.insertAcceptedAtomically(record, event, ledger) }.isFailure
+            assertEquals(true, rejected)
+            assertEquals(0, dao.allExecutions().size)
+            assertEquals(0, dao.allLedgerEntries().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun rejectsSettlementReturnThatDoesNotMatchOutcome() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            val now = 100_000L
+            val record = ManualExecutionRecord(
+                executionId = "valid-execution", decisionKey = "valid-decision", predictionId = "prediction",
+                bookmakerId = "bwin", eventId = "event", marketId = "1x2", selectionId = "home",
+                referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
+                proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.6,
+                commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.2,
+                slippageFraction = 0.0, status = "accepted", createdAtMs = now,
+                sportId = "football", riskGroupId = "match-cluster",
+                executionQuoteKey = "quote", quoteObservedAtMs = now - 1_000L,
+                quoteObservedOdds = 2.0, quoteSourceId = "bwin"
+            )
+            val acceptedEvent = ManualExecutionEventRecord(
+                "event-accepted", "valid-execution", "accepted", "{}", now
+            )
+            val stakeLedger = ManualLedgerEntryRecord(
+                "ledger-stake", "valid-execution:stake_debit", "valid-execution",
+                "stake_debit", 30.0, -30.0, now
+            )
+            dao.insertAcceptedAtomically(record, acceptedEvent, stakeLedger)
+
+            val settledAt = now + 60_000L
+            val settlementEvent = ManualExecutionEventRecord(
+                "event-settled", "valid-execution", "settled_lost", "{}", settledAt
+            )
+            val incorrectReturn = ManualLedgerEntryRecord(
+                "ledger-return", "valid-execution:settlement_return", "valid-execution",
+                "settlement_return", 30.0, 30.0, settledAt
+            )
+            val accepted = dao.settleAtomically(
+                settlementEvent, incorrectReturn, null, settledAt, "lost", 30.0, 0.0, "manual-result"
+            )
+            assertEquals(false, accepted)
+            assertEquals("accepted", dao.execution("valid-execution")?.status)
+            assertEquals(1, dao.allLedgerEntries().size)
+        } finally {
+            db.close()
+        }
+    }
+
     private fun createV3Schema(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE manual_executions (
             executionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, predictionId TEXT NOT NULL DEFAULT '',

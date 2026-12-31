@@ -35,7 +35,7 @@ def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise TypeError(f"{field} must be a non-empty ISO-8601 string")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
         raise ValueError(f"{field} is not a valid ISO-8601 timestamp") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:

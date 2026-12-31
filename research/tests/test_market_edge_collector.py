@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from sportspilot_research.market_edge_collector import (
     EventIdentity,
     Observation,

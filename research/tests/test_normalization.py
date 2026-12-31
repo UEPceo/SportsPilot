@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+
 from sportspilot_research.normalization import normalize_bwin_fixtures
 
 

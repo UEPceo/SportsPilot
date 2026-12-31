@@ -1,4 +1,5 @@
 import pytest
+
 from sportspilot_research.latency import summarize_latency
 
 

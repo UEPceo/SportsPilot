@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from sportspilot_research.calibration import fit_platt_calibrator
 
 
@@ -27,6 +28,7 @@ def test_platt_rejects_future_calibration_observation():
 
 def test_multiclass_temperature_calibration_preserves_simplex_and_improves_nll():
     import numpy as np
+
     from sportspilot_research.calibration import fit_multiclass_temperature_calibrator
 
     cutoff = datetime(2026, 12, 1, tzinfo=UTC)

@@ -88,7 +88,7 @@ class InPlayEventStateRepository(private val dao: SportsPilotDao) {
             input.phase !in setOf("first_half", "half_time", "second_half", "extra_time", "finished", "suspended") ||
             runCatching { JSONObject(input.evidenceJson) }.isFailure
         ) return InPlayIngestResult.Rejected("invalid_event_state")
-                val stateId = digest(listOf(input.eventId, input.sportId, input.sourceId, input.sourceEventId,
+        val stateId = digest(listOf(input.eventId, input.sportId, input.sourceId, input.sourceEventId,
             input.eventSequence.toString(), input.observedAtMs.toString(), input.phase, input.minute.toString(),
             input.homeScore.toString(), input.awayScore.toString(), input.homeRedCards.toString(),
             input.awayRedCards.toString(), input.evidenceJson).joinToString("|"))
@@ -102,7 +102,9 @@ class InPlayEventStateRepository(private val dao: SportsPilotDao) {
             evidenceJson = input.evidenceJson
         )
         return try {
-            if (dao.insertInPlayEventState(record) == -1L) {
+            val inserted = dao.insertInPlayStateMonotonic(record)
+            if (inserted == -2L) InPlayIngestResult.Rejected("out_of_order_event_state")
+            else if (inserted == -1L) {
                 val existing = dao.inPlayEventState(input.eventId, input.eventSequence)
                 if (existing?.stateEvidenceId == stateId) InPlayIngestResult.Duplicate
                 else InPlayIngestResult.Rejected("conflicting_event_sequence")

@@ -375,6 +375,23 @@ mod tests {
         let d = evaluate_in_play(position(), snapshot(), p).unwrap();
         assert!(matches!(d.action, InPlayAction::HoldToSettle { reason: "additional_risk_capacity_unavailable", .. }));
     }
+
+    #[test]
+    fn zero_kelly_fraction_never_recommends_additional_exposure() {
+        let mut p = policy();
+        p.fractional_kelly = 0.0;
+        let d = evaluate_in_play(position(), snapshot(), p).unwrap();
+        assert!(matches!(d.action, InPlayAction::HoldToSettle { .. }));
+    }
+
+    #[test]
+    fn every_portfolio_dimension_caps_incremental_stake() {
+        let mut p = policy();
+        p.remaining_risk_group_capacity = 0.25;
+        let d = evaluate_in_play(position(), snapshot(), p).unwrap();
+        assert!(matches!(d.action, InPlayAction::HoldToSettle { reason: "additional_risk_capacity_unavailable", .. }));
+    }
+
     #[test]
     fn rejects_invalid_probability_and_odds() {
         let mut s = snapshot();

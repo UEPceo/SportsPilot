@@ -77,7 +77,7 @@ sealed interface InPlayIngestResult {
     data object Duplicate : InPlayIngestResult
 }
 
-/** Provider-neutral boundary. A provider adapter must map documented fields and sequence numbers. */
+/** Provider-neutral boundary. A provider adapter supplies documented event facts; Room assigns a local monotonic sequence because Bwin's scoreboard schema exposes only a V1/V2 schema version. */
 class InPlayEventStateRepository(private val dao: SportsPilotDao) {
     suspend fun ingest(input: InPlayEventStateInput): InPlayIngestResult {
         if (input.eventId.isBlank() || input.sportId.isBlank() || input.sourceId.isBlank() ||

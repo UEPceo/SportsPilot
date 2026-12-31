@@ -17,6 +17,7 @@ class BwinIngestionWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
         if (BwinCredentialStore.load(applicationContext) == null ||
             !BwinCredentialStore.isEntainApprovalConfirmed(applicationContext)
         ) return Result.failure()
@@ -30,6 +31,7 @@ class BwinIngestionWorker(
             if (sports.isEmpty()) return Result.retry()
             for (sport in sports) {
                 if (isStopped) return Result.retry()
+                if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
                 val sportId = sport.optString("id")
                 if (sportId.isBlank()) continue
                 val sportName = sport.optString("name").ifBlank { sport.optString("englishName", sportId) }

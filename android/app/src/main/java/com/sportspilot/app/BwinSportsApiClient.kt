@@ -38,13 +38,16 @@ class BwinSportsApiClient(context: Context) {
     private val baseUrl = "https://sportsapi.bwin.es"
     private val country = "es"
     private val language = "es"
-    private val endpointLocks = ConcurrentHashMap<String, Mutex>()
-    private val rateLocks = ConcurrentHashMap<String, Mutex>()
-    private val lastRequestAt = ConcurrentHashMap<String, Long>()
-    private val globalRequestLock = Mutex()
-    private val requestTimes = ArrayDeque<Long>()
-    private val fixtureCache = ConcurrentHashMap<String, JSONObject>()
-    private val scoreboardCache = ConcurrentHashMap<String, JSONObject>()
+    companion object {
+        // Shared across Worker and foreground Service instances to enforce one session per endpoint/sport.
+        private val endpointLocks = ConcurrentHashMap<String, Mutex>()
+        private val rateLocks = ConcurrentHashMap<String, Mutex>()
+        private val lastRequestAt = ConcurrentHashMap<String, Long>()
+        private val globalRequestLock = Mutex()
+        private val requestTimes = ArrayDeque<Long>()
+        private val fixtureCache = ConcurrentHashMap<String, JSONObject>()
+        private val scoreboardCache = ConcurrentHashMap<String, JSONObject>()
+    }
 
     suspend fun getSports(): BwinApiPage = getPage(
         endpoint = "sports",

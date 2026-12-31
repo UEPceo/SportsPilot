@@ -129,9 +129,6 @@ interface SportsPilotDao {
         if (position.status != "open" || position.eventId != record.eventId ||
             position.sportId != record.sportId || position.marketId != record.marketId ||
             position.selectionId != record.selectionId) return false
-        if (position.status != "open" || position.eventId != record.eventId ||
-            position.sportId != record.sportId || position.marketId != record.marketId ||
-            position.selectionId != record.selectionId) return false
         val model = model(record.modelId, record.modelVersion) ?: return false
         if (model.modelKind != ModelRegistryRepository.MODEL_KIND_IN_PLAY ||
             model.status != ModelRegistryRepository.STATUS_APPROVED || model.approvedAtMs == null ||

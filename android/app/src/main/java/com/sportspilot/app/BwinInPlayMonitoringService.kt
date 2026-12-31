@@ -216,6 +216,7 @@ class BwinInPlayMonitoringService : Service() {
     }
 
     override fun onDestroy() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, false).apply()
         monitorJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()
@@ -224,15 +225,23 @@ class BwinInPlayMonitoringService : Service() {
     companion object {
         private const val CHANNEL_ID = "sportspilot-inplay"
         private const val NOTIFICATION_ID = 7301
+        private const val PREFS = "sportspilot_inplay_monitor"
+        private const val KEY_ACTIVE = "active"
         private const val ACTION_START = "com.sportspilot.app.action.START_INPLAY"
         private const val ACTION_STOP = "com.sportspilot.app.action.STOP_INPLAY"
 
+        fun isActive(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ACTIVE, false)
+
         fun start(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, true).apply()
+            BwinIngestionWorker.cancel(context)
             val intent = Intent(context, BwinInPlayMonitoringService::class.java).setAction(ACTION_START)
             context.startForegroundService(intent)
         }
 
         fun stop(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, false).apply()
             context.stopService(Intent(context, BwinInPlayMonitoringService::class.java))
         }
     }

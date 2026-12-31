@@ -216,9 +216,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
         }
         return value.optString("id").takeIf { it.isNotBlank() }
     }
-
-
-
+}
 
 internal object OddsReferenceIdentity {
     fun selection(name: String, home: String, away: String): String? {

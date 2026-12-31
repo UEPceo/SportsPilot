@@ -34,7 +34,7 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 
 
 ## LIVE risk and quote preflight (2026-12-31)
-- Manual execution carries sport and explicit risk-group identity into Room v4; migration 3→4 preserves prior rows with empty legacy dimensions (new reservations require non-empty dimensions).
+- Manual execution carries sport and explicit risk-group identity into Room v4; migration 3→4 maps legacy unknown dimensions to a conservative legacy_unknown bucket, counted against every new sport/risk-group cap.
 - Sizing caps exposure by event, sport, market, bookmaker, explicit risk group and total portfolio. It uses 0.25× Kelly and a 2% single-bet cap.
 - New stakes are blocked if projected realized-loss budget plus proposed stake exceeds 3% of equity in rolling 24 hours or 6% in seven days, or after four consecutive settled losses. These are conservative initial guardrails, not empirically optimized thresholds.
 - Manual acceptance captures a fresh, open, identity-matched Bwin quote no older than 30 seconds, including quote key/source/price/receipt time; the final transaction rechecks that evidence, accepted-price floor, exposure and loss limits. Bookmaker acceptance remains user-attested.

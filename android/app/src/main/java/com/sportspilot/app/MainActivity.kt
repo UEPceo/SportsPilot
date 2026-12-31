@@ -424,6 +424,7 @@ private fun ManualExecutionCard() {
                                     "Ejecución registrada. EV neto: ${"%.2f".format(java.util.Locale.US, result.netEv * 100)} % · slippage: ${"%.2f".format(java.util.Locale.US, result.slippageFraction * 100)} %."
                                 is ManualExecutionResult.Rejected -> "Registro rechazado: ${result.reason}"
                                 is ManualExecutionResult.Settled -> "Liquidación registrada."
+                                is ManualExecutionResult.Disposed -> "Oportunidad registrada como no ejecutada."
                             }
                             if (result is ManualExecutionResult.Accepted) selectedDecisionKey = ""
                             history = withContext(Dispatchers.IO) { manualDb.dao().recent(10) }

@@ -17,7 +17,7 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 
 ## P2 — Risk Engine y portfolio
 - [x] Primitivas iniciales de exposición, stake y límites.
-- [x] Límites transaccionales por evento, mercado, deporte, bookmaker, grupo de riesgo y exposición total en el ledger LIVE manual.
+- [x] Límites transaccionales por evento, mercado, deporte, bookmaker, grupo de riesgo y exposición total en el ledger LIVE manual; posiciones antiguas sin dimensión se imputan a un bucket desconocido conservador.
 - [x] Stop-loss conservador: pérdida realizada + stake propuesto no puede exceder 3 % de equity en 24 h ni 6 % en 7 días; cuatro pérdidas consecutivas bloquean nuevas apuestas.
 - [ ] Parametrización y revisión de límites por perfil, sin permitir relajación automática ni cambiar límites por aprendizaje.
 - [x] Guard de drawdown peak-to-current con validación de equity y umbral; circuit breaker determinista.

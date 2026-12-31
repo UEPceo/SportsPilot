@@ -135,13 +135,13 @@ interface ManualExecutionDao {
     suspend fun openStakeTotal(): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId")
     suspend fun openStakeForEvent(eventId: String): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND sportId = :sportId")
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND (sportId = :sportId OR sportId = 'legacy_unknown')")
     suspend fun openStakeForSport(sportId: String): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND marketId = :marketId")
     suspend fun openStakeForMarket(marketId: String): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND bookmakerId = :bookmakerId")
     suspend fun openStakeForBookmaker(bookmakerId: String): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND riskGroupId = :riskGroupId")
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND (riskGroupId = :riskGroupId OR riskGroupId = 'legacy_unknown')")
     suspend fun openStakeForRiskGroup(riskGroupId: String): Double
     @Query("SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND settledAtMs <= :untilMs AND netProfit < 0")
     suspend fun realizedLossBetween(sinceMs: Long, untilMs: Long): Double
@@ -302,6 +302,8 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN sportId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN riskGroupId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE manual_executions SET sportId = 'legacy_unknown' WHERE sportId = ''")
+                db.execSQL("UPDATE manual_executions SET riskGroupId = 'legacy_unknown' WHERE riskGroupId = ''")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_sportId_status ON manual_executions(sportId, status)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_marketId_status ON manual_executions(marketId, status)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_bookmakerId_status ON manual_executions(bookmakerId, status)")

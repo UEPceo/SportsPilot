@@ -252,7 +252,7 @@ class ManualExecutionRepository(
         val consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
             .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         val authorizedStake = BankrollRiskPolicy.recommendedStake(
-            balance, openStake, eventOpenStake, decision.modelProbability, decision.executableOdds, commissionRate,
+            balance, openStake, eventOpenStake, decision.modelProbability, acceptedOdds, commissionRate,
             sportOpenStake, marketOpenStake, bookmakerOpenStake, riskGroupOpenStake,
             dailyLoss, weeklyLoss, consecutiveLosses
         )

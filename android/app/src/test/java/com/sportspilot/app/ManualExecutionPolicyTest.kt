@@ -121,6 +121,20 @@ class ManualExecutionPolicyTest {
         ), 1e-9)
     }
 
+    @Test fun bankrollRiskUsesActualAcceptedPriceForKellySizing() {
+        val referenceStake = BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.60, odds = 2.0
+        )
+        val acceptedPriceStake = BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.60, odds = 1.71
+        )
+        assertEquals(20.0, referenceStake, 1e-9)
+        assertEquals(9.0, acceptedPriceStake, 1e-9)
+        assert(acceptedPriceStake < referenceStake)
+    }
+
     @Test fun bankrollRiskRejectsEdgeBelowTwoPercentFloor() {
         assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
             balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
@@ -147,6 +161,14 @@ class ManualExecutionPolicyTest {
         assertEquals(1.0, BankrollRiskPolicy.recommendedStake(
             balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
             probability = 0.60, odds = 2.0, riskGroupOpenStake = 49.0
+        ), 1e-9)
+        assertEquals(1.0, BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.60, odds = 2.0, marketOpenStake = 79.0
+        ), 1e-9)
+        assertEquals(1.0, BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.60, odds = 2.0, bookmakerOpenStake = 149.0
         ), 1e-9)
     }
 

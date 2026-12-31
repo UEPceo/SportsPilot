@@ -920,7 +920,7 @@ private fun TrackedBetEntryCard() {
                             TrackedBetLegRecord(
                                 legId = java.util.UUID.randomUUID().toString(), betId = betId,
                                 fixtureId = fixture.first, homeTeam = fixture.second, awayTeam = fixture.third,
-                                market = "1X2", selection = selection, acceptedOdds = oddsValue
+                                market = "1X2", selection = selection, acceptedOdds = oddsValue.pow(1.0 / selectedFixtures.size)
                             )
                         }
                         withContext(Dispatchers.IO) {

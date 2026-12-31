@@ -148,6 +148,74 @@ def net_ev(probability: float, decimal_odds: float, commission: float) -> float:
     return probability * (decimal_odds - 1) * (1 - commission) - (1 - probability)
 
 
+def rust_market_quote_inputs(
+    observations: Sequence[Observation],
+    *,
+    market_key: str,
+    now: datetime,
+    max_age: timedelta,
+    approved_reference_sources: frozenset[str] = frozenset(),
+) -> list[dict[str, Any]]:
+    """Build the exact Rust FFI market-quote contract from complete canonical 1X2 groups.
+
+    Approval is explicit and fail-closed: Bwin is never a reference source, and
+    unknown delay/market state cannot be promoted to reference_eligible.
+    """
+    if not market_key.strip() or max_age.total_seconds() <= 0:
+        raise ValueError("market key and positive maximum age are required")
+    captured_now = parse_utc(now)
+    grouped: dict[tuple[str, str], dict[str, Observation]] = {}
+    for observation in observations:
+        observation.validate()
+        if not observation.canonical_event_id:
+            continue
+        key = (observation.canonical_event_id, observation.source)
+        group = grouped.setdefault(key, {})
+        if observation.selection in group:
+            group.clear()
+            continue
+        group[observation.selection] = observation
+
+    result: list[dict[str, Any]] = []
+    for (event_id, source), outcomes in sorted(grouped.items()):
+        if set(outcomes) != set(SELECTIONS):
+            continue
+        for selection in SELECTIONS:
+            observation = outcomes[selection]
+            received = parse_utc(observation.received_at)
+            observed = parse_utc(observation.provider_timestamp) if observation.provider_timestamp else received
+            if received > captured_now or observed > captured_now:
+                break
+            if captured_now - received > max_age or captured_now - observed > max_age:
+                break
+        else:
+            for selection in SELECTIONS:
+                observation = outcomes[selection]
+                received = parse_utc(observation.received_at)
+                observed = parse_utc(observation.provider_timestamp) if observation.provider_timestamp else received
+                eligible = (
+                    source in approved_reference_sources
+                    and source != "bwin"
+                    and observation.delayed is False
+                    and observation.market_status.casefold() in {"open", "active", "tradable"}
+                    and observation.provider_timestamp is not None
+                )
+                result.append({
+                    "source_id": source,
+                    "event_id": event_id,
+                    "market_key": market_key,
+                    "selection_key": selection,
+                    "decimal_odds": observation.decimal_odds,
+                    "observed_at_ms": int(observed.timestamp() * 1000),
+                    "received_at_ms": int(received.timestamp() * 1000),
+                    "available": observation.market_status.casefold() not in {"closed", "suspended", "unavailable"},
+                    "reference_eligible": eligible,
+                    "is_exchange": False,
+                    "commission_rate": 0.0,
+                })
+    return result
+
+
 class SQLiteObservationStore:
     """Append-only evidence store. Bwin raw persistence requires separate written permission."""
 

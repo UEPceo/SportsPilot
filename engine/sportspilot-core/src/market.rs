@@ -37,6 +37,7 @@ pub fn aggregate_reference(
     }
     let mut estimates = Vec::new(); let mut source_ids = Vec::new(); let mut newest = 0;
     for (source, outcomes) in groups {
+        if outcomes.len() < 2 { continue; }
         let selection_index = match outcomes.iter().position(|q| q.selection_key == selection_key) { Some(index) => index, None => continue };
         let adjusted_odds: Vec<f64> = outcomes.iter().map(|q| if q.is_exchange { 1.0 + (q.decimal_odds - 1.0) * (1.0 - q.commission_rate) } else { q.decimal_odds }).collect();
         let fair = remove_vig(&adjusted_odds, method)?;
@@ -96,5 +97,23 @@ mod tests {
         assert_eq!(classify_line(100, 2_000, 1_000, 0.5, 0.55, 0.03).unwrap(), LineSignal::Stale);
         assert_eq!(classify_line(100, 100, 1_000, 0.5, 0.55, 0.03).unwrap(), LineSignal::SteamFor);
         assert_eq!(classify_line(100, 100, 1_000, 0.5, 0.44, 0.03).unwrap(), LineSignal::SteamAgainst);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reference_aggregates_only_requested_market_selection_and_ignores_stale_quotes() {
+        let mut quotes = Vec::new();
+        for (source, home, away) in [("sharp-a", 1.9, 4.0), ("sharp-b", 1.95, 3.9)] {
+            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: home, observed_at_ms: 900, received_at_ms: 950, available: true, is_exchange: false, commission_rate: 0.0 });
+            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "away".into(), decimal_odds: away, observed_at_ms: 900, received_at_ms: 950, available: true, is_exchange: false, commission_rate: 0.0 });
+        }
+        quotes.push(MarketQuote { source_id: "old".into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: 2.0, observed_at_ms: 100, received_at_ms: 100, available: true, is_exchange: false, commission_rate: 0.0 });
+        let r = aggregate_reference(&quotes, "event-1", "1x2", "home", DevigMethod::Power, 1_000, 200).unwrap();
+        assert_eq!(r.source_count, 2);
+        assert!(r.fair_probability > 0.5);
+        assert_eq!(r.source_ids, vec!["sharp-a", "sharp-b"]);
     }
 }

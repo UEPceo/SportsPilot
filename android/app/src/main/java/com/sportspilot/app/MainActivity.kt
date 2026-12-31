@@ -99,8 +99,8 @@ private fun SportsPilotApp() {
                 }
                 when (page) {
                     "Inicio" -> SportsPilotHome()
-                    "Oportunidades" -> { PageHeading("Oportunidades", "Análisis de partidos, precio y riesgo."); FootballResearchScanCard(); ManualExecutionCard() }
-                    "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard() }
+                    "Oportunidades" -> { PageHeading("Oportunidades", "Análisis de partidos, precio y riesgo."); FootballResearchScanCard(); TrackedBetEntryCard(); ManualExecutionCard() }
+                    "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard(); TrackedBetHistoryCard() }
                     "Riesgo" -> { PageHeading("Bankroll & Risk", "Saldo completo y exposición abierta."); BankrollCard() }
                     "Lab" -> SportsPilotLab()
                     "Ajustes" -> { PageHeading("Conexiones", "Fuentes y credenciales seguras."); BwinConnectionCard(); OddsApiConnectionCard(); FootballDataConnectionCard() }
@@ -864,6 +864,108 @@ private fun BankrollCard() {
 }
 
 @Composable
+@Composable
+private fun TrackedBetEntryCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val db = remember { SportsPilotDatabase.get(context) }
+    val betsDb = remember { TrackedBetDatabase.get(context) }
+    var fixtures by remember { mutableStateOf(emptyList<Triple<String, String, String>>()) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var odds by remember { mutableStateOf("") }
+    var stake by remember { mutableStateOf("") }
+    var bookmaker by remember { mutableStateOf("") }
+    var selection by remember { mutableStateOf("Local gana") }
+    var message by remember { mutableStateOf("Marca uno o varios partidos y registra la cuota total realmente aceptada.") }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        fixtures = withContext(Dispatchers.IO) {
+            db.dao().fixturesForSport("soccer_spain_la_liga").mapNotNull { row ->
+                val json = runCatching { org.json.JSONObject(row.rawJson) }.getOrNull() ?: return@mapNotNull null
+                if (json.optString("status").uppercase() !in setOf("SCHEDULED", "TIMED")) return@mapNotNull null
+                Triple(row.fixtureId, json.optString("homeTeam", "Local"), json.optString("awayTeam", "Visitante"))
+            }.distinctBy { it.first }.take(30)
+        }
+    }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Mis apuestas · registro manual", style = MaterialTheme.typography.titleMedium)
+            Text("Una selección crea una apuesta simple; varias crean una combinada con un único stake. Registra el precio total que aceptó la casa.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(bookmaker, { bookmaker = it }, label = { Text("Casa de apuestas") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(stake, { stake = it }, label = { Text("Stake total aceptado (€)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(odds, { odds = it }, label = { Text("Cuota total aceptada") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(selection, { selection = it }, label = { Text("Selección / mercado") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text("Partidos incluidos", style = MaterialTheme.typography.titleSmall)
+            fixtures.forEach { fixture ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    selected = if (fixture.first in selected) selected - fixture.first else selected + fixture.first
+                }.padding(vertical = 3.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = fixture.first in selected, onCheckedChange = { checked ->
+                        selected = if (checked) selected + fixture.first else selected - fixture.first
+                    })
+                    Text("${fixture.second} – ${fixture.third}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Button(enabled = !saving && selected.isNotEmpty(), onClick = {
+                scope.launch {
+                    saving = true
+                    try {
+                        val stakeValue = stake.replace(',', '.').toDoubleOrNull()
+                        val oddsValue = odds.replace(',', '.').toDoubleOrNull()
+                        require(bookmaker.isNotBlank() && stakeValue != null && stakeValue > 0.0 && oddsValue != null && oddsValue > 1.0)
+                        val selectedFixtures = fixtures.filter { it.first in selected }
+                        val betId = java.util.UUID.randomUUID().toString()
+                        val now = System.currentTimeMillis()
+                        val legs = selectedFixtures.map { fixture ->
+                            TrackedBetLegRecord(
+                                legId = java.util.UUID.randomUUID().toString(), betId = betId,
+                                fixtureId = fixture.first, homeTeam = fixture.second, awayTeam = fixture.third,
+                                market = "1X2", selection = selection, acceptedOdds = oddsValue
+                            )
+                        }
+                        withContext(Dispatchers.IO) {
+                            betsDb.dao().createBet(
+                                TrackedBetRecord(betId, bookmaker.trim(), stakeValue, oddsValue, "open", now),
+                                legs
+                            )
+                        }
+                        message = "Apuesta registrada: ${legs.size} selección(es), stake único €${"%.2f".format(stakeValue)}."
+                        selected = emptySet(); stake = ""; odds = ""
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo registrar la apuesta."
+                    } finally { saving = false }
+                }
+            }) { Text(if (saving) "Guardando…" else if (selected.size > 1) "He apostado · combinada (${selected.size})" else "He apostado") }
+            Text(message, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun TrackedBetHistoryCard() {
+    val context = LocalContext.current
+    val db = remember { TrackedBetDatabase.get(context) }
+    var bets by remember { mutableStateOf(emptyList<TrackedBetRecord>()) }
+    var legsByBet by remember { mutableStateOf(emptyMap<String, List<TrackedBetLegRecord>>()) }
+    LaunchedEffect(Unit) {
+        val loaded = withContext(Dispatchers.IO) { db.dao().allBets() }
+        bets = loaded
+        legsByBet = withContext(Dispatchers.IO) { loaded.associate { it.betId to db.dao().legs(it.betId) } }
+    }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Apuestas registradas", style = MaterialTheme.typography.titleMedium)
+            if (bets.isEmpty()) Text("Todavía no hay apuestas registradas.")
+            bets.forEach { bet ->
+                Text("${legsByBet[bet.betId]?.size ?: 0} selección(es) · ${bet.bookmaker} · stake €${"%.2f".format(bet.stake)} · cuota ${"%.2f".format(bet.acceptedCombinedOdds)} · ${bet.status}", style = MaterialTheme.typography.bodySmall)
+                legsByBet[bet.betId].orEmpty().forEach { leg ->
+                    Text("• ${leg.homeTeam} – ${leg.awayTeam}: ${leg.selection}", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
 private fun ManualExecutionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

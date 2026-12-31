@@ -12,7 +12,7 @@ Test whether Bwin Spain pre-match football 1X2 prices deviate from a Pinnacle re
 ## Hard gates
 - Configure 3–5 soccer league keys in SPORTSPILOT_SOCCER_LEAGUES.
 - Bwin raw response persistence is disabled unless SPORTSPILOT_BWIN_STORAGE_PERMISSION=true. This is intentionally separate from API authorization: Entain's public technical terms require partner approval and prohibit reproducing/copying API information without prior written permission. Obtain written permission specifically covering retention of raw and normalized observations before enabling.
-- The Odds API terms permit indefinite storage and research use. Pinnacle appears in the EU bookmaker catalogue; its listing is explicitly sourced from its public website and may incur a delay. The exact delay is not published in the documentation, so it remains NO VERIFICADO.
+- The Odds API lists Pinnacle in the EU bookmaker catalogue, but free-plan availability for each sport is not guaranteed. Its Pinnacle listing is sourced from its public website and may incur a delay. Exact delay and persistent retention rights remain NO VERIFICADO; raw and parsed provider quotes are not persisted by default.
 - Bwin's documented sportsbook fixtures expose markets/options/prices and open/closed state. Exchange-style back/lay depth and traded/available volume are NO VERIFICADO; the collector stores these as null and will not emit a signal when required liquidity is unknown.
 - The Odds API bookmaker last_update is captured as provider timestamp; Bwin's documented fixture/price schema does not establish a reliable quote-publication timestamp. Missing provider timestamps fail the strict signal gate.
 - No signal unless both sources are fresh, timestamped, aligned, open, before kickoff, and Bwin available volume meets the configured minimum. A missing/unknown value is not imputed.
@@ -59,3 +59,25 @@ The 50-credit reserve is a local safety margin, not an increase to the provider'
 Raw payload retention for The Odds API is disabled by default until the account's applicable retention terms are verified. Bwin raw storage remains disabled until express written permission is obtained. Enabling either storage permission must be an explicit, documented decision; no raw response is written merely because it was fetched. API usage metadata can be recorded separately without storing response bodies.
 
 The client and these controls have deterministic mocked tests only. They do not prove that the account's free plan includes Pinnacle, nor that any selected league/bookmaker is actually returned. That can only be verified with the user's API key and a deliberately budgeted live request.
+
+## End-to-end integration boundary (31 Dec 2026)
+
+The five runtime stages now share one canonical contract instead of operating as disconnected prototypes:
+
+1. **Collection:** Android can request EU 1X2 markets across returned bookmakers with one region/market request, while the Python research collector normalizes the same provider observations. The API key remains in Android Keystore or a process environment variable; neither implementation writes it to logs or URLs.
+2. **Canonical identity:** the Android adapter matches provider events to cached Bwin fixtures using exact normalized home/away orientation and kickoff within 90 minutes. Zero or multiple matches are rejected. It maps all three 1X2 outcomes to the existing Bwin market and selection identifiers; incomplete or ambiguous markets are excluded.
+3. **Market reference:** each returned bookmaker remains a separate source. Rust requires at least two independent, complete, fresh source groups with the same three outcome keys and enforces reference dispersion. The Odds API market update timestamp is used as the provider timestamp; receipt time is recorded separately.
+4. **Value, execution and risk:** transient normalized quotes enter the existing Rust FFI MarketQuoteInput contract. Rust runs conservative probability/net EV, market edge, source count/dispersion, price deterioration, quote freshness, request latency, circuit breaker and fractional-Kelly sizing. The Room reservation remains transactional and idempotent.
+5. **Manual execution and learning:** only an approved internal decision can be presented for the user's manual acceptance. The user records actual accepted odds/stake; settlement is recorded separately and produces learner observations. No bookmaker placement is automated.
+
+### Fail-closed constraints
+
+- The external quote bridge is transient. It does not persist The Odds API raw responses or parsed quote snapshots while retention rights remain unverified.
+- Reference eligibility defaults to false. It can only be promoted after delay and source semantics have been independently characterized; an API timestamp alone does not prove that the underlying bookmaker price is real-time.
+- At least two distinct bookmaker sources must be present for the exact target event and market. A single Pinnacle source is insufficient; the system never duplicates one bookmaker under synthetic source IDs.
+- Bwin fixtures and executable prices still require authorized Entain partner credentials and written approval. The Odds API reference feed is not a substitute for Bwin's actual executable price.
+- The pipeline is callable from PaperCycleCoordinator, but no automatic prediction generator/model worker exists. No continuous recommendation stream is claimed.
+- Bwin sportsbook volume/liquidity is not exposed by the documented feed. Any workflow that requires a volume threshold remains blocked unless an authorized, reliable liquidity measure is supplied.
+- No live API call, real provider mapping, real recommendation or profitability result has been verified. CI and provider access remain separate acceptance gates.
+
+The Python collector exposes a serializer matching the Rust FFI fields (source_id, event_id, market_key, selection_key, decimal odds, provider/receipt timestamps, availability and eligibility). This is a shared contract, not a second operational source of truth. Research observations are not silently promoted into Android runtime state.

@@ -4,13 +4,13 @@ import pytest
 from sportspilot_research.market_edge_collector import (
     EventIdentity,
     Observation,
+    OddsApiClient,
+    SQLiteObservationStore,
     closing_line_value,
     evaluate_signal,
     fair_probabilities,
     match_events_exact,
     net_ev,
-    OddsApiClient,
-    SQLiteObservationStore,
 )
 
 
@@ -104,8 +104,8 @@ class _FakeResponse:
 
 
 def test_odds_api_requires_free_quota_probe_and_preserves_reserve(monkeypatch):
-    from urllib.request import Request
     import sportspilot_research.market_edge_collector as collector
+    from urllib.request import Request
 
     responses = [
         _FakeResponse([{"key": "soccer_spain_la_liga"}], {"x-requests-remaining": "51"}),

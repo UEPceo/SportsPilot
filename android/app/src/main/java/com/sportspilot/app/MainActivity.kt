@@ -588,6 +588,19 @@ private fun FootballDataConnectionCard() {
                                 "2 ${"%.1f".format(java.util.Locale.US, estimate.awayProbability * 100)} %",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        Text(
+                            "Forma (pts/partido): " +
+                                "%.2f".format(java.util.Locale.US, estimate.homeRecentPointsPerMatch) + " – " +
+                                "%.2f".format(java.util.Locale.US, estimate.awayRecentPointsPerMatch) +
+                                " · Dif. goles: " +
+                                "%.2f".format(java.util.Locale.US, estimate.homeRecentGoalDifferencePerMatch) + " – " +
+                                "%.2f".format(java.util.Locale.US, estimate.awayRecentGoalDifferencePerMatch) +
+                                " · Descanso: " +
+                                "%.1f".format(java.util.Locale.US, estimate.homeRestDays) + " – " +
+                                "%.1f".format(java.util.Locale.US, estimate.awayRestDays) + " días" +
+                                " · Muestra: " + estimate.trainingMatches + " partidos",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
                 Text("Estas probabilidades son un baseline de investigación; no generan apuestas ni sustituyen un modelo aprobado.", style = MaterialTheme.typography.bodySmall)

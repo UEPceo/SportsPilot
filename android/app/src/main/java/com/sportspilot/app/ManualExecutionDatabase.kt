@@ -112,6 +112,86 @@ data class BankrollAccountRecord(
     val updatedAtMs: Long
 )
 
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTrackedBet(record: TrackedBetRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTrackedLegs(records: List<TrackedBetLegRecord>)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTrackedObservations(records: List<TrackedBetLearnerObservation>)
+    @Query("SELECT * FROM tracked_bets ORDER BY createdAtMs DESC")
+    suspend fun allTrackedBets(): List<TrackedBetRecord>
+    @Query("SELECT * FROM tracked_bet_legs WHERE betId = :betId ORDER BY legId")
+    suspend fun trackedLegs(betId: String): List<TrackedBetLegRecord>
+    @Query("UPDATE tracked_bet_legs SET status = :outcome, outcome = :outcome WHERE legId = :legId AND status = 'open'")
+    suspend fun markTrackedLeg(legId: String, outcome: String): Int
+    @Query("UPDATE tracked_bets SET status = :status, settledAtMs = :at, grossReturn = :gross, netProfit = :profit, resultSourceId = :source WHERE betId = :betId AND status = 'open'")
+    suspend fun settleTrackedBetRow(betId: String, status: String, at: Long, gross: Double, profit: Double, source: String): Int
+    @Query("SELECT * FROM tracked_bet_legs WHERE fixtureId = :fixtureId AND status = 'open'")
+    suspend fun openTrackedLegsForFixture(fixtureId: String): List<TrackedBetLegRecord>
+
+    @Transaction
+    suspend fun createTrackedBetAtomically(bet: TrackedBetRecord, legs: List<TrackedBetLegRecord>): Boolean {
+        if (bet.betId.isBlank() || bet.bookmaker.isBlank() || bet.status != "open" ||
+            bet.createdAtMs <= 0L || !bet.stake.isFinite() || bet.stake <= 0.0 ||
+            !bet.acceptedCombinedOdds.isFinite() || bet.acceptedCombinedOdds <= 1.0 ||
+            legs.isEmpty() || legs.size > 20 || legs.any {
+                it.betId != bet.betId || it.fixtureId.isBlank() ||
+                    !it.acceptedOdds.isFinite() || it.acceptedOdds <= 1.0
+            } || legs.map { it.legId }.distinct().size != legs.size
+        ) return false
+        val product = legs.fold(1.0) { acc, leg -> acc * leg.acceptedOdds }
+        if (!product.isFinite() || kotlin.math.abs(product - bet.acceptedCombinedOdds) / product > 0.02) return false
+        val account = bankrollAccount() ?: return false
+        val balance = account.openingBalance + ledgerDelta()
+        val open = openStakeTotal()
+        val equity = balance + open
+        if (!balance.isFinite() || !equity.isFinite() || balance < bet.stake ||
+            bet.stake > equity * 0.02 + 1e-8) return false
+        val ledger = ManualLedgerEntryRecord(
+            entryId = "tracked:${bet.betId}:stake",
+            idempotencyKey = "tracked:${bet.betId}:stake",
+            executionId = bet.betId, kind = "tracked_bet_stake_debit",
+            amount = bet.stake, signedDelta = -bet.stake, createdAtMs = bet.createdAtMs
+        )
+        insertTrackedBet(bet)
+        insertTrackedLegs(legs)
+        insertLedgerEntry(ledger)
+        return true
+    }
+
+    @Transaction
+    suspend fun settleTrackedBetAtomically(
+        betId: String, outcomes: List<String>, actualGrossReturn: Double, at: Long, source: String
+    ): Boolean {
+        if (betId.isBlank() || outcomes.isEmpty() ||
+            outcomes.any { it !in setOf("won", "lost", "void", "push") } ||
+            !actualGrossReturn.isFinite() || actualGrossReturn < 0.0 ||
+            at <= 0L || source.isBlank() || source.length > 200) return false
+        val bet = allTrackedBets().singleOrNull { it.betId == betId } ?: return false
+        if (bet.status != "open" || at <= bet.createdAtMs) return false
+        val legs = trackedLegs(betId)
+        if (legs.isEmpty() || legs.size != outcomes.size || legs.any { it.status != "open" }) return false
+        legs.zip(outcomes).forEach { (leg, outcome) ->
+            if (markTrackedLeg(leg.legId, outcome) != 1) return false
+        }
+        val profit = actualGrossReturn - bet.stake
+        val finalStatus = when {
+            profit > 1e-8 -> "won"
+            profit < -1e-8 -> "lost"
+            else -> "void"
+        }
+        val ledger = ManualLedgerEntryRecord(
+            entryId = "tracked:$betId:return",
+            idempotencyKey = "tracked:$betId:return",
+            executionId = betId, kind = "tracked_bet_settlement_return",
+            amount = actualGrossReturn, signedDelta = actualGrossReturn, createdAtMs = at
+        )
+        if (settleTrackedBetRow(betId, finalStatus, at, actualGrossReturn, profit, source.trim()) != 1) return false
+        insertLedgerEntry(ledger)
+        return true
+    }
+
 @Dao
 interface ManualExecutionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -139,7 +219,7 @@ interface ManualExecutionDao {
     suspend fun bankrollAccount(): BankrollAccountRecord?
     @Query("SELECT COALESCE(SUM(signedDelta), 0.0) FROM manual_ledger_entries")
     suspend fun ledgerDelta(): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted'")
+    @Query("SELECT (SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted') + (SELECT COALESCE(SUM(stake), 0.0) FROM tracked_bets WHERE status = 'open')")
     suspend fun openStakeTotal(): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId")
     suspend fun openStakeForEvent(eventId: String): Double
@@ -171,7 +251,7 @@ interface ManualExecutionDao {
     suspend fun events(executionId: String): List<ManualExecutionEventRecord>
     @Query("SELECT * FROM manual_opportunity_dispositions ORDER BY createdAtMs DESC")
     suspend fun allDispositions(): List<ManualOpportunityDispositionRecord>
-    @Query("SELECT * FROM manual_ledger_entries ORDER BY createdAtMs ASC, entryId ASC")
+    @Query("SELECT * FROM manual_ledger_entries WHERE kind IN ('stake_debit','settlement_return','bankroll_adjustment') ORDER BY createdAtMs ASC, entryId ASC")
     suspend fun allLedgerEntries(): List<ManualLedgerEntryRecord>
     @Query("SELECT * FROM manual_learner_observations ORDER BY closedAtMs ASC")
     suspend fun learnerObservations(): List<ManualLearnerObservationRecord>
@@ -368,9 +448,10 @@ interface ManualExecutionDao {
     entities = [
         ManualExecutionRecord::class, ManualExecutionEventRecord::class,
         ManualOpportunityDispositionRecord::class, ManualLedgerEntryRecord::class,
-        ManualLearnerObservationRecord::class, BankrollAccountRecord::class, CurrentQuoteRecord::class
+        ManualLearnerObservationRecord::class, BankrollAccountRecord::class, CurrentQuoteRecord::class,
+        TrackedBetRecord::class, TrackedBetLegRecord::class, TrackedBetLearnerObservation::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class ManualExecutionDatabase : RoomDatabase() {
@@ -424,12 +505,27 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_current_quotes_lastSeenAtMs ON current_quotes(lastSeenAtMs)")
             }
         }
+
+        internal val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS tracked_bets (betId TEXT NOT NULL PRIMARY KEY, bookmaker TEXT NOT NULL, stake REAL NOT NULL, acceptedCombinedOdds REAL NOT NULL, status TEXT NOT NULL, createdAtMs INTEGER NOT NULL, settledAtMs INTEGER, grossReturn REAL, netProfit REAL, resultSourceId TEXT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bets_createdAtMs ON tracked_bets(createdAtMs)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bets_status ON tracked_bets(status)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS tracked_bet_legs (legId TEXT NOT NULL PRIMARY KEY, betId TEXT NOT NULL, fixtureId TEXT NOT NULL, homeTeam TEXT NOT NULL, awayTeam TEXT NOT NULL, market TEXT NOT NULL, selection TEXT NOT NULL, acceptedOdds REAL NOT NULL, modelProbability REAL, status TEXT NOT NULL, outcome TEXT)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bet_legs_betId ON tracked_bet_legs(betId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bet_legs_fixtureId ON tracked_bet_legs(fixtureId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bet_legs_status ON tracked_bet_legs(status)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS tracked_bet_learner_observations (observationId TEXT NOT NULL PRIMARY KEY, betId TEXT NOT NULL, legId TEXT NOT NULL, fixtureId TEXT NOT NULL, market TEXT NOT NULL, selection TEXT NOT NULL, modelProbability REAL, outcome TEXT NOT NULL, closedAtMs INTEGER NOT NULL, resultSourceId TEXT NOT NULL, netBetProfit REAL NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bet_learner_observations_betId ON tracked_bet_learner_observations(betId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_tracked_bet_learner_observations_closedAtMs ON tracked_bet_learner_observations(closedAtMs)")
+            }
+        }
         @Volatile private var instance: ManualExecutionDatabase? = null
         fun get(context: android.content.Context): ManualExecutionDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, ManualExecutionDatabase::class.java, "sportspilot_manual_execution.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { instance = it }
             }
     }
 }

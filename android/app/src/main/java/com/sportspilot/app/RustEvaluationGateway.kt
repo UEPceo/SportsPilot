@@ -44,7 +44,8 @@ object RustEvaluationGateway {
         reservationLimits: PaperReservationLimits,
         riskGroupId: String,
         nowMs: Long,
-        maxQuoteAgeMs: Long
+        maxQuoteAgeMs: Long,
+        additionalMarketQuotes: List<RustMarketQuoteInput> = emptyList()
     ): GatewayResult {
         val startedAtMs = System.currentTimeMillis()
         val quoteGate = PaperQuoteGate.evaluate(quote, nowMs, maxQuoteAgeMs)
@@ -67,7 +68,7 @@ object RustEvaluationGateway {
             val snapshots = dao.marketSnapshots(
                 quote.fixtureId, quote.marketId, nowMs - maxQuoteAgeMs
             )
-            val marketQuotes = snapshots.map { snapshot ->
+            val storedMarketQuotes = snapshots.map { snapshot ->
                 RustMarketQuoteInput(
                     sourceId = snapshot.sourceId,
                     eventId = snapshot.fixtureId,
@@ -79,6 +80,11 @@ object RustEvaluationGateway {
                     available = true,
                     referenceEligible = snapshot.referenceEligible
                 )
+            }
+            // Transient provider quotes enter the same Rust market-reference gate but are
+            // deliberately not written to Room while provider retention terms remain unverified.
+            val marketQuotes = storedMarketQuotes + additionalMarketQuotes.filter {
+                it.eventId == quote.fixtureId && it.marketKey == quote.marketId
             }
             val requestLatencyMs = (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L)
             val request = RustEvaluationRequest(

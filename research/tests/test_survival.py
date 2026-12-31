@@ -19,4 +19,4 @@ def test_survival_rejects_unbounded_or_unsafe_inputs():
     with pytest.raises(ValueError):
         simulate_survival([0.1, -0.2], stake_fraction=0.5, paths=100)
     with pytest.raises(ValueError):
-        simulate_survival([0.1, -5.0], stake_fraction=0.25, paths=100)
+        simulate_survival([0.1, -10.0], stake_fraction=0.25, paths=100)

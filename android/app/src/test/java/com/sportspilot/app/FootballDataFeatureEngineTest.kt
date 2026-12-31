@@ -23,10 +23,10 @@ class FootballDataFeatureEngineTest {
 
     @Test fun estimatesProbabilitiesFromOnlyPriorFinishedMatches() {
         val history = listOf(
-            match(1, "2026-11-01T15:00:00Z", 1, 3, 2, 0),
-            match(2, "2026-11-08T15:00:00Z", 1, 4, 1, 1),
-            match(3, "2026-11-02T15:00:00Z", 5, 2, 0, 2),
-            match(4, "2026-11-09T15:00:00Z", 6, 2, 1, 3),
+            match(1, "2026-11-01T15:00:00Z", 1, 3, 3, 0),
+            match(2, "2026-11-08T15:00:00Z", 1, 4, 2, 1),
+            match(3, "2026-11-02T15:00:00Z", 5, 2, 1, 0),
+            match(4, "2026-11-09T15:00:00Z", 6, 2, 0, 1),
             match(5, "2026-12-31T15:00:00Z", 1, 2, 9, 0, seen = asOf),
             match(6, "2026-12-01T15:00:00Z", 1, 2, null, null, "SCHEDULED")
         ) + match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")

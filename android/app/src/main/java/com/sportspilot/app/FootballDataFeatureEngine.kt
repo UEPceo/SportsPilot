@@ -4,8 +4,9 @@ import org.json.JSONObject
 import kotlin.math.exp
 
 /**
- * Interpretable research baseline built only from football-data.org fixtures already
- * persisted in Room. It is not a promoted model and must not bypass ModelRegistry.
+ * Interpretable research baseline. All features are computed strictly from records
+ * received no later than asOfMs and matches kicked off before asOfMs.
+ * This is not a promoted model and must never bypass ModelRegistry.
  */
 data class FootballDataMatchEstimate(
     val fixtureId: String,
@@ -22,25 +23,31 @@ data class FootballDataMatchEstimate(
     val trainingMatches: Int,
     val homeVenueMatches: Int,
     val awayVenueMatches: Int,
+    val homeRecentPointsPerMatch: Double = 0.0,
+    val awayRecentPointsPerMatch: Double = 0.0,
+    val homeRecentGoalDifferencePerMatch: Double = 0.0,
+    val awayRecentGoalDifferencePerMatch: Double = 0.0,
+    val homeRestDays: Double = 0.0,
+    val awayRestDays: Double = 0.0,
+    val homeRecentMatches: Int = 0,
+    val awayRecentMatches: Int = 0,
     val sourceId: String = "football-data.org",
-    val modelId: String = "football_data_poisson_venue_research_v1"
+    val modelId: String = "football_data_poisson_context_research_v2"
 ) {
     init {
         require(asOfMs > 0L && homeTeamId > 0L && awayTeamId > 0L && homeTeamId != awayTeamId)
-        val probabilities = listOf(homeProbability, drawProbability, awayProbability)
-        require(probabilities.all { it.isFinite() && it in 0.0..1.0 })
-        require(kotlin.math.abs(probabilities.sum() - 1.0) < 1e-8)
+        require(listOf(homeProbability, drawProbability, awayProbability).all { it.isFinite() && it in 0.0..1.0 })
+        require(kotlin.math.abs(homeProbability + drawProbability + awayProbability - 1.0) < 1e-8)
         require(expectedHomeGoals.isFinite() && expectedHomeGoals > 0.0)
         require(expectedAwayGoals.isFinite() && expectedAwayGoals > 0.0)
         require(trainingMatches > 0 && homeVenueMatches > 0 && awayVenueMatches > 0)
+        require(listOf(homeRecentPointsPerMatch, awayRecentPointsPerMatch).all { it.isFinite() && it in 0.0..3.0 })
+        require(listOf(homeRecentGoalDifferencePerMatch, awayRecentGoalDifferencePerMatch).all { it.isFinite() })
+        require(homeRestDays.isFinite() && homeRestDays >= 0.0 && awayRestDays.isFinite() && awayRestDays >= 0.0)
+        require(homeRecentMatches in 0..5 && awayRecentMatches in 0..5)
     }
 }
 
-/**
- * As-of Poisson baseline. Both the match kickoff and the Room ingestion timestamp
- * must be <= decision time for historical observations; target kickoff must be later.
- * This intentionally rejects data downloaded after the requested decision time.
- */
 object FootballDataFeatureEngine {
     private data class Result(
         val kickoffMs: Long, val homeId: Long, val awayId: Long,
@@ -49,7 +56,12 @@ object FootballDataFeatureEngine {
 
     private data class TeamRates(
         var homeN: Int = 0, var homeFor: Int = 0, var homeAgainst: Int = 0,
-        var awayN: Int = 0, var awayFor: Int = 0, var awayAgainst: Int = 0
+        var awayN: Int = 0, var awayFor: Int = 0, var awayAgainst: Int = 0,
+        val recent: MutableList<TeamMatch> = mutableListOf()
+    )
+
+    private data class TeamMatch(
+        val kickoffMs: Long, val points: Int, val goalDifference: Int
     )
 
     suspend fun estimate(
@@ -62,7 +74,6 @@ object FootballDataFeatureEngine {
         require(targetFixtureId.isNotBlank() && asOfMs > 0L)
         require(priorStrengthMatches.isFinite() && priorStrengthMatches > 0.0)
         require(maximumGoals in 5..20)
-
         return estimateFromRecords(
             dao.fixturesForSport("soccer_spain_la_liga"), targetFixtureId, asOfMs,
             priorStrengthMatches, maximumGoals
@@ -85,10 +96,15 @@ object FootballDataFeatureEngine {
         if (target.kickoffMs <= asOfMs || target.homeId <= 0L || target.awayId <= 0L ||
             target.homeId == target.awayId) return null
 
+        // Restrict the baseline to the preceding 365 days; no future or post-decision
+        // ingestion can enter the feature set. The ingestion timestamp is a local
+        // observation time, not proof of the provider's original publication time.
+        val windowStart = asOfMs - HISTORY_WINDOW_MS
         val history = fixtures.asSequence()
             .filter { it.fixtureId != targetFixtureId && it.lastSeenAtMs <= asOfMs }
             .mapNotNull { parseResult(it.rawJson) }
-            .filter { it.kickoffMs < asOfMs }
+            .filter { it.kickoffMs in windowStart until asOfMs }
+            .sortedBy { it.kickoffMs }
             .toList()
         if (history.isEmpty()) return null
 
@@ -99,9 +115,24 @@ object FootballDataFeatureEngine {
         val rates = mutableMapOf<Long, TeamRates>()
         history.forEach { match ->
             val home = rates.getOrPut(match.homeId) { TeamRates() }
-            home.homeN++; home.homeFor += match.homeGoals; home.homeAgainst += match.awayGoals
+            home.homeN++
+            home.homeFor += match.homeGoals
+            home.homeAgainst += match.awayGoals
+            home.recent += TeamMatch(
+                match.kickoffMs,
+                when { match.homeGoals > match.awayGoals -> 3; match.homeGoals == match.awayGoals -> 1; else -> 0 },
+                match.homeGoals - match.awayGoals
+            )
+
             val away = rates.getOrPut(match.awayId) { TeamRates() }
-            away.awayN++; away.awayFor += match.awayGoals; away.awayAgainst += match.homeGoals
+            away.awayN++
+            away.awayFor += match.awayGoals
+            away.awayAgainst += match.homeGoals
+            away.recent += TeamMatch(
+                match.kickoffMs,
+                when { match.awayGoals > match.homeGoals -> 3; match.awayGoals == match.homeGoals -> 1; else -> 0 },
+                match.awayGoals - match.homeGoals
+            )
         }
         val home = rates[target.homeId] ?: return null
         val away = rates[target.awayId] ?: return null
@@ -114,46 +145,74 @@ object FootballDataFeatureEngine {
         val awayDefence = shrink(away.awayAgainst, away.awayN, leagueHome) / leagueHome
         val awayAttack = shrink(away.awayFor, away.awayN, leagueAway) / leagueAway
         val homeDefence = shrink(home.homeAgainst, home.homeN, leagueAway) / leagueAway
-        val expectedHome = leagueHome * homeAttack * awayDefence
-        val expectedAway = leagueAway * awayAttack * homeDefence
-        if (!expectedHome.isFinite() || !expectedAway.isFinite() ||
-            expectedHome <= 0.0 || expectedAway <= 0.0) return null
+        val expectedHome = (leagueHome * homeAttack * awayDefence).coerceIn(0.05, 6.0)
+        val expectedAway = (leagueAway * awayAttack * homeDefence).coerceIn(0.05, 6.0)
 
         val hp = poisson(expectedHome, maximumGoals)
         val ap = poisson(expectedAway, maximumGoals)
-        var homeWin = 0.0; var draw = 0.0; var awayWin = 0.0
+        var homeWin = 0.0
+        var draw = 0.0
+        var awayWin = 0.0
         hp.forEachIndexed { hg, ph ->
             ap.forEachIndexed { ag, pa ->
                 val p = ph * pa
-                when {
-                    hg > ag -> homeWin += p
-                    hg == ag -> draw += p
-                    else -> awayWin += p
-                }
+                when { hg > ag -> homeWin += p; hg == ag -> draw += p; else -> awayWin += p }
             }
         }
         val total = homeWin + draw + awayWin
         if (!total.isFinite() || total <= 0.0) return null
+
+        fun recent(team: TeamRates): List<TeamMatch> = team.recent.sortedByDescending { it.kickoffMs }.take(5)
+        fun pointsPerMatch(rows: List<TeamMatch>): Double =
+            if (rows.isEmpty()) 0.0 else rows.sumOf { it.points }.toDouble() / rows.size
+        fun goalDifferencePerMatch(rows: List<TeamMatch>): Double =
+            if (rows.isEmpty()) 0.0 else rows.sumOf { it.goalDifference }.toDouble() / rows.size
+        fun restDays(team: TeamRates): Double {
+            val last = team.recent.maxOfOrNull { it.kickoffMs } ?: return 0.0
+            return ((asOfMs - last).toDouble() / DAY_MS).coerceAtLeast(0.0)
+        }
+
+        val homeRecent = recent(home)
+        val awayRecent = recent(away)
         return FootballDataMatchEstimate(
-            fixtureId = targetFixtureId, asOfMs = asOfMs,
-            homeTeamId = target.homeId, awayTeamId = target.awayId,
-            homeTeamName = target.homeName, awayTeamName = target.awayName,
-            homeProbability = homeWin / total, drawProbability = draw / total,
+            fixtureId = targetFixtureId,
+            asOfMs = asOfMs,
+            homeTeamId = target.homeId,
+            awayTeamId = target.awayId,
+            homeTeamName = target.homeName,
+            awayTeamName = target.awayName,
+            homeProbability = homeWin / total,
+            drawProbability = draw / total,
             awayProbability = awayWin / total,
-            expectedHomeGoals = expectedHome, expectedAwayGoals = expectedAway,
-            trainingMatches = history.size, homeVenueMatches = home.homeN,
-            awayVenueMatches = away.awayN
+            expectedHomeGoals = expectedHome,
+            expectedAwayGoals = expectedAway,
+            trainingMatches = history.size,
+            homeVenueMatches = home.homeN,
+            awayVenueMatches = away.awayN,
+            homeRecentPointsPerMatch = pointsPerMatch(homeRecent),
+            awayRecentPointsPerMatch = pointsPerMatch(awayRecent),
+            homeRecentGoalDifferencePerMatch = goalDifferencePerMatch(homeRecent),
+            awayRecentGoalDifferencePerMatch = goalDifferencePerMatch(awayRecent),
+            homeRestDays = restDays(home),
+            awayRestDays = restDays(away),
+            homeRecentMatches = homeRecent.size,
+            awayRecentMatches = awayRecent.size
         )
     }
 
-    private data class Target(val kickoffMs: Long, val homeId: Long, val awayId: Long, val homeName: String, val awayName: String)
+    private data class Target(
+        val kickoffMs: Long, val homeId: Long, val awayId: Long,
+        val homeName: String, val awayName: String
+    )
 
     private fun parseTarget(raw: String): Target? = runCatching {
         val json = JSONObject(raw)
         val kickoff = java.time.Instant.parse(json.getString("utcDate")).toEpochMilli()
-        Target(kickoff, json.optLong("homeTeamId", -1L), json.optLong("awayTeamId", -1L),
+        Target(
+            kickoff, json.optLong("homeTeamId", -1L), json.optLong("awayTeamId", -1L),
             json.optString("homeTeam").takeIf { it.isNotBlank() } ?: "Local",
-            json.optString("awayTeam").takeIf { it.isNotBlank() } ?: "Visitante")
+            json.optString("awayTeam").takeIf { it.isNotBlank() } ?: "Visitante"
+        )
     }.getOrNull()
 
     private fun parseResult(raw: String): Result? = runCatching {
@@ -166,7 +225,7 @@ object FootballDataFeatureEngine {
         val homeGoals = json.optInt("homeGoals", -1)
         val awayGoals = json.optInt("awayGoals", -1)
         if (homeId <= 0L || awayId <= 0L || homeId == awayId ||
-            homeGoals < 0 || awayGoals < 0) return null
+            homeGoals !in 0..20 || awayGoals !in 0..20) return null
         Result(kickoff, homeId, awayId, homeGoals, awayGoals)
     }.getOrNull()
 
@@ -179,4 +238,7 @@ object FootballDataFeatureEngine {
         for (index in values.indices) values[index] /= sum
         return values
     }
+
+    private const val DAY_MS = 86_400_000.0
+    private const val HISTORY_WINDOW_MS = 365L * 86_400_000L
 }

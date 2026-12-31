@@ -61,18 +61,28 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 34
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 4096 -cores 2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 3072 -cores 2
           emulator-boot-timeout: 900
           disable-animations: false
           script: gradle --no-daemon --no-parallel --max-workers=2 connectedDebugAndroidTest
+      - name: Capture Android diagnostics on failure
+        if: failure()
+        run: adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true
       - name: Publish installable debug APK
-        if: success()
+        if: always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: sportspilot-android-debug-v${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish Android diagnostics
+        if: failure() && hashFiles('android-instrumentation-logcat.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-diagnostics-v${{ github.run_number }}
+          path: android-instrumentation-logcat.txt
+          retention-days: 7

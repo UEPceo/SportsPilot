@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 import argparse
 import json
 import os
 import sys
 import tempfile
-from pathlib import Path
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -129,17 +129,14 @@ def build_walk_forward_predictions(
     for target in ordered:
         if not target.finished:
             continue
-        if None in (target.home_team_id, target.away_team_id):
+        if target.home_team_id is None or target.away_team_id is None:
             continue
         if target.last_updated is None:
             missing_availability += 1
             continue
         decision_at = target.utc_date
-        if target.last_updated > decision_at:
-            # The target's own result cannot be available at its pre-match decision.
-            result_available_at = target.last_updated
-        else:
-            result_available_at = target.last_updated
+        # A finished target result must have been published after its kickoff.
+        result_available_at = target.last_updated
         if result_available_at <= decision_at:
             missing_availability += 1
             continue
@@ -198,8 +195,6 @@ def evaluate_walk_forward(
     cut = int(len(rows) * (1.0 - calibration_fraction))
     cut = min(max(cut, minimum_calibration_sample), len(rows) - minimum_test_sample)
     calibration_rows, test_rows = rows[:cut], rows[cut:]
-    from datetime import timedelta
-
     cutoff = test_rows[0].decision_at - timedelta(microseconds=1)
     usable_calibration = [row for row in calibration_rows if row.result_available_at <= cutoff]
     if len(usable_calibration) < minimum_calibration_sample:

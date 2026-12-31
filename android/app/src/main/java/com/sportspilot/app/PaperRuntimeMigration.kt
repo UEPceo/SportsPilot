@@ -45,3 +45,16 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("ALTER TABLE paper_settlements ADD COLUMN resultSourceId TEXT")
     }
 }
+
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE model_registry ADD COLUMN modelKind TEXT NOT NULL DEFAULT 'pre_match'")
+        db.execSQL("CREATE TABLE IF NOT EXISTS in_play_event_states (stateEvidenceId TEXT NOT NULL, eventId TEXT NOT NULL, sportId TEXT NOT NULL, sourceId TEXT NOT NULL, sourceEventId TEXT NOT NULL, eventSequence INTEGER NOT NULL, observedAtMs INTEGER NOT NULL, receivedAtMs INTEGER NOT NULL, phase TEXT NOT NULL, minute INTEGER NOT NULL, homeScore INTEGER NOT NULL, awayScore INTEGER NOT NULL, homeRedCards INTEGER NOT NULL, awayRedCards INTEGER NOT NULL, evidenceJson TEXT NOT NULL, PRIMARY KEY(stateEvidenceId))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_in_play_event_states_eventId_eventSequence ON in_play_event_states(eventId, eventSequence)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_in_play_event_states_observedAtMs ON in_play_event_states(observedAtMs)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS in_play_predictions (predictionId TEXT NOT NULL, positionId TEXT NOT NULL, eventId TEXT NOT NULL, sportId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL, modelId TEXT NOT NULL, modelVersion TEXT NOT NULL, eventSequence INTEGER NOT NULL, stateEvidenceId TEXT NOT NULL, probability REAL NOT NULL, standardError REAL NOT NULL, predictedAtMs INTEGER NOT NULL, PRIMARY KEY(predictionId), FOREIGN KEY(modelId, modelVersion) REFERENCES model_registry(modelId, modelVersion) ON UPDATE NO ACTION ON DELETE NO ACTION, FOREIGN KEY(stateEvidenceId) REFERENCES in_play_event_states(stateEvidenceId) ON UPDATE NO ACTION ON DELETE NO ACTION)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_in_play_predictions_positionId_eventSequence ON in_play_predictions(positionId, eventSequence)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS in_play_decisions (idempotencyKey TEXT NOT NULL, positionId TEXT NOT NULL, eventId TEXT NOT NULL, eventSequence INTEGER NOT NULL, stateEvidenceId TEXT NOT NULL, predictionId TEXT NOT NULL, modelId TEXT NOT NULL, modelVersion TEXT NOT NULL, actionJson TEXT NOT NULL, createdAtMs INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_in_play_decisions_eventId_createdAtMs ON in_play_decisions(eventId, createdAtMs)")
+    }
+}

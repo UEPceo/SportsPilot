@@ -91,6 +91,38 @@ interface SportsPilotDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSnapshotIfNew(record: QuoteSnapshotRecord): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertInPlayEventState(record: InPlayEventStateRecord): Long
+    @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId ORDER BY eventSequence DESC LIMIT 1")
+    suspend fun latestInPlayEventState(eventId: String): InPlayEventStateRecord?
+    @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId AND eventSequence = :sequence LIMIT 1")
+    suspend fun inPlayEventState(eventId: String, sequence: Long): InPlayEventStateRecord?
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertInPlayPrediction(record: InPlayPredictionRecord)
+    @Query("SELECT * FROM in_play_predictions WHERE positionId = :positionId AND eventSequence = :sequence LIMIT 1")
+    suspend fun inPlayPrediction(positionId: String, sequence: Long): InPlayPredictionRecord?
+    @Query("SELECT * FROM paper_decisions WHERE eventId = :eventId AND status = 'open' ORDER BY createdAtMs ASC")
+    suspend fun openPaperPositions(eventId: String): List<PaperDecisionRecord>
+    @Query("SELECT * FROM current_quotes WHERE quoteKey = :quoteKey LIMIT 1")
+    suspend fun inPlayCurrentQuote(quoteKey: String): CurrentQuoteRecord?
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertInPlayDecision(record: InPlayDecisionRecord): Long
+    @Transaction
+    suspend fun insertInPlayPredictionIfEligible(record: InPlayPredictionRecord): Boolean {
+        val model = model(record.modelId, record.modelVersion) ?: return false
+        if (model.modelKind != ModelRegistryRepository.MODEL_KIND_IN_PLAY ||
+            model.status != ModelRegistryRepository.STATUS_APPROVED || model.approvedAtMs == null ||
+            model.approvedAtMs > record.predictedAtMs || model.sportId != record.sportId ||
+            model.marketId != record.marketId || model.trainedThroughMs >= record.predictedAtMs) return false
+        val state = inPlayEventState(record.eventId, record.eventSequence) ?: return false
+        if (state.stateEvidenceId != record.stateEvidenceId || state.sportId != record.sportId ||
+            state.observedAtMs > record.predictedAtMs || record.predictedAtMs > state.receivedAtMs + 5000L) return false
+        if (record.predictionId.isBlank() || record.positionId.isBlank() || record.eventSequence <= 0L ||
+            record.predictedAtMs <= 0L || !record.probability.isFinite() || record.probability !in 0.0..1.0 ||
+            !record.standardError.isFinite() || record.standardError !in 0.0..1.0) return false
+        insertInPlayPrediction(record)
+        return true
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSyncState(record: ProviderSyncState)
@@ -367,9 +399,12 @@ interface SportsPilotDao {
         PaperDecisionRecord::class,
         PaperLedgerEntryRecord::class,
         PaperSettlementRecord::class,
-        RuntimeErrorRecord::class
+        RuntimeErrorRecord::class,
+        InPlayEventStateRecord::class,
+        InPlayPredictionRecord::class,
+        InPlayDecisionRecord::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class SportsPilotDatabase : RoomDatabase() {
@@ -385,7 +420,7 @@ abstract class SportsPilotDatabase : RoomDatabase() {
                     SportsPilotDatabase::class.java,
                     "sportspilot.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { instance = it }
             }

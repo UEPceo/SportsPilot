@@ -143,8 +143,8 @@ interface ManualExecutionDao {
     suspend fun openStakeForBookmaker(bookmakerId: String): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND riskGroupId = :riskGroupId")
     suspend fun openStakeForRiskGroup(riskGroupId: String): Double
-    @Query("SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND netProfit < 0")
-    suspend fun realizedLossSince(sinceMs: Long): Double
+    @Query("SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND settledAtMs <= :untilMs AND netProfit < 0")
+    suspend fun realizedLossBetween(sinceMs: Long, untilMs: Long): Double
     @Query("SELECT * FROM manual_executions WHERE settledAtMs IS NOT NULL AND status IN ('settled_won','settled_lost') ORDER BY settledAtMs DESC LIMIT :limit")
     suspend fun recentBinarySettlements(limit: Int): List<ManualExecutionRecord>
     @Query("SELECT * FROM manual_executions WHERE executionId = :executionId LIMIT 1")
@@ -210,8 +210,8 @@ interface ManualExecutionDao {
         val bookmakerOpen = openStakeForBookmaker(record.bookmakerId)
         val riskGroupOpen = openStakeForRiskGroup(record.riskGroupId)
         val equity = currentBalance + openTotal
-        val dailyLoss = realizedLossSince(record.createdAtMs - 24L * 60L * 60L * 1000L)
-        val weeklyLoss = realizedLossSince(record.createdAtMs - 7L * 24L * 60L * 60L * 1000L)
+        val dailyLoss = realizedLossBetween(record.createdAtMs - 24L * 60L * 60L * 1000L, record.createdAtMs)
+        val weeklyLoss = realizedLossBetween(record.createdAtMs - 7L * 24L * 60L * 60L * 1000L, record.createdAtMs)
         val consecutiveLosses = recentBinarySettlements(4).takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         if (!equity.isFinite() || equity <= 0.0 || record.sportId.isBlank() || record.riskGroupId.isBlank() ||
             record.acceptedStake > currentBalance + 1e-8 ||
@@ -298,7 +298,7 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS bankroll_accounts (accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)")
             }
         }
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN sportId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN riskGroupId TEXT NOT NULL DEFAULT ''")

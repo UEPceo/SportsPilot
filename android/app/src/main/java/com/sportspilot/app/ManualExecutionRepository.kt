@@ -247,8 +247,8 @@ class ManualExecutionRepository(
         val marketOpenStake = dao.openStakeForMarket(decision.marketId)
         val bookmakerOpenStake = dao.openStakeForBookmaker(decision.bookmakerId)
         val riskGroupOpenStake = dao.openStakeForRiskGroup(decision.riskGroupId)
-        val dailyLoss = dao.realizedLossSince(nowMs - 24L * 60L * 60L * 1000L)
-        val weeklyLoss = dao.realizedLossSince(nowMs - 7L * 24L * 60L * 60L * 1000L)
+        val dailyLoss = dao.realizedLossBetween(nowMs - 24L * 60L * 60L * 1000L, nowMs)
+        val weeklyLoss = dao.realizedLossBetween(nowMs - 7L * 24L * 60L * 60L * 1000L, nowMs)
         val consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
             .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         val authorizedStake = BankrollRiskPolicy.recommendedStake(
@@ -416,8 +416,8 @@ class ManualExecutionRepository(
             marketOpenStake = dao.openStakeForMarket(decision.marketId),
             bookmakerOpenStake = dao.openStakeForBookmaker(decision.bookmakerId),
             riskGroupOpenStake = dao.openStakeForRiskGroup(decision.riskGroupId),
-            dailyRealizedLoss = dao.realizedLossSince(nowMs - 24L * 60L * 60L * 1000L),
-            weeklyRealizedLoss = dao.realizedLossSince(nowMs - 7L * 24L * 60L * 60L * 1000L),
+            dailyRealizedLoss = dao.realizedLossBetween(nowMs - 24L * 60L * 60L * 1000L, nowMs),
+            weeklyRealizedLoss = dao.realizedLossBetween(nowMs - 7L * 24L * 60L * 60L * 1000L, nowMs),
             consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
                 .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         )

@@ -36,7 +36,8 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 - [x] Liquidación PAPER atómica para won/lost/void/push, con idempotencia, ledger de retorno y liberación de exposición.
 - [x] Reconciliación independiente de balance, stake abierto, liquidaciones, ledger y exposición por dimensión; discrepancias críticas quedan trazadas y bloquean PAPER.
 - [ ] Recuperación controlada de estados huérfanos; no se corrigen saldos automáticamente.
-- [ ] Tests instrumentados de migración 1→2→3, concurrencia, duplicados y liquidaciones con fixtures deterministas.
+- [x] Tests instrumentados Room: migración 3→4 preserva registros legacy; reserva concurrente no supera el límite compartido de grupo de riesgo.
+- [ ] Tests instrumentados de migración completa 1→2→3→4, duplicados y liquidaciones con fixtures deterministas.
 - [x] Bankroll Bwin completo con baseline, movimientos append-only, ajustes firmados y consulta de balance disponible.
 - [x] Stake con Kelly 0,25× y límites por apuesta/evento/deporte/mercado/bookmaker/grupo de riesgo/exposición total, revalidados en transacción Room.
 - [x] Límites temporales de pérdidas 24 h/7 días y racha de cuatro pérdidas, comprobados dentro de la transacción de aceptación.

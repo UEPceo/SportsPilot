@@ -38,7 +38,7 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Sizing caps exposure by event, sport, market, bookmaker, explicit risk group and total portfolio. It uses 0.25× Kelly and a 2% single-bet cap.
 - New stakes are blocked if projected realized-loss budget plus proposed stake exceeds 3% of equity in rolling 24 hours or 6% in seven days, or after four consecutive settled losses. These are conservative initial guardrails, not empirically optimized thresholds.
 - Manual acceptance captures a fresh, open, identity-matched Bwin quote no older than 30 seconds, including quote key/source/price/receipt time; the final transaction rechecks that evidence, accepted-price floor, exposure and loss limits. Bookmaker acceptance remains user-attested.
-- Instrumented migration and concurrency tests remain required; source-level checks are not device validation.
+- Instrumented Android tests now cover the v3→v4 schema migration and concurrent risk-group reservations; the full v1→v4 migration chain and physical-device validation remain pending.
 
 ## Manual bet capture UX (2026-12-31)
 - A recommendation exposes a direct `He apostado` action. The confirmation panel requires the user to enter the accepted Bwin odds and stake; it deliberately does not prefill the accepted price from the recommendation.

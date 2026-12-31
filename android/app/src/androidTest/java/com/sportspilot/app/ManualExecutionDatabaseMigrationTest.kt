@@ -1,0 +1,131 @@
+package com.sportspilot.app
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class ManualExecutionDatabaseMigrationTest {
+    @Test
+    fun migratesV3ToV4AndPreservesLegacyExecution() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "manual-migration-${UUID.randomUUID()}.db"
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
+        createV3Schema(raw)
+        raw.execSQL(
+            """INSERT INTO manual_executions (
+                executionId, decisionKey, predictionId, bookmakerId, eventId, marketId, selectionId,
+                referenceOdds, minimumAcceptableOdds, acceptedOdds, proposedStake, acceptedStake,
+                conservativeProbability, commissionRate, minimumNetEv, netEvAtAcceptedPrice,
+                slippageFraction, status, createdAtMs
+            ) VALUES ('legacy-e1','legacy-d1','legacy-p1','bwin','event-1','1x2','home',
+                2.0,1.9,2.0,10.0,8.0,0.55,0.0,0.02,0.10,0.0,'accepted',1000)"""
+        )
+        raw.version = 3
+        raw.close()
+
+        val migrated = Room.databaseBuilder(context, ManualExecutionDatabase::class.java, name)
+            .addMigrations(ManualExecutionDatabase.MIGRATION_3_4)
+            .build()
+        try {
+            val row = migrated.dao().execution("legacy-e1")
+            assertNotNull(row)
+            assertEquals("", row?.sportId)
+            assertEquals("", row?.riskGroupId)
+            assertEquals("", row?.executionQuoteKey)
+            assertEquals(0L, row?.quoteObservedAtMs)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun concurrentReservationsCannotExceedRiskGroupLimit() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            val now = 100_000L
+            suspend fun reserve(id: String, event: String): Boolean = runCatching {
+                val record = ManualExecutionRecord(
+                    executionId = id, decisionKey = "decision-$id", predictionId = "prediction-$id",
+                    bookmakerId = "bwin", eventId = event, marketId = "1x2", selectionId = "home",
+                    referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
+                    proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.60,
+                    commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.20,
+                    slippageFraction = 0.0, status = "accepted", createdAtMs = now,
+                    sportId = "football", riskGroupId = "match-cluster-a",
+                    executionQuoteKey = "quote-$id", quoteObservedAtMs = now - 1_000L,
+                    quoteObservedOdds = 2.0, quoteSourceId = "bwin"
+                )
+                val eventRecord = ManualExecutionEventRecord("event-$id", id, "accepted", "{}", now)
+                val ledger = ManualLedgerEntryRecord("ledger-$id", "ledger-key-$id", id,
+                    "stake_debit", 30.0, -30.0, now)
+                dao.insertAcceptedAtomically(record, eventRecord, ledger)
+                true
+            }.getOrDefault(false)
+
+            val first = async(Dispatchers.IO) { reserve("one", "event-one") }
+            val second = async(Dispatchers.IO) { reserve("two", "event-two") }
+            assertEquals(1, listOf(first.await(), second.await()).count { it })
+            assertEquals(30.0, dao.openStakeForRiskGroup("match-cluster-a"), 1e-9)
+            assertEquals(30.0, dao.openStakeTotal(), 1e-9)
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun createV3Schema(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE manual_executions (
+            executionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, predictionId TEXT NOT NULL DEFAULT '',
+            bookmakerId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
+            referenceOdds REAL NOT NULL, minimumAcceptableOdds REAL NOT NULL, acceptedOdds REAL NOT NULL,
+            proposedStake REAL NOT NULL, acceptedStake REAL NOT NULL, conservativeProbability REAL NOT NULL,
+            commissionRate REAL NOT NULL, minimumNetEv REAL NOT NULL, netEvAtAcceptedPrice REAL NOT NULL,
+            slippageFraction REAL NOT NULL, status TEXT NOT NULL, createdAtMs INTEGER NOT NULL,
+            settledAtMs INTEGER, outcome TEXT, grossReturn REAL, netProfit REAL, resultSourceId TEXT)""")
+        db.execSQL("CREATE UNIQUE INDEX index_manual_executions_decisionKey ON manual_executions(decisionKey)")
+        db.execSQL("CREATE INDEX index_manual_executions_createdAtMs ON manual_executions(createdAtMs)")
+        db.execSQL("CREATE INDEX index_manual_executions_status ON manual_executions(status)")
+        db.execSQL("""CREATE TABLE manual_execution_events (
+            eventId TEXT NOT NULL PRIMARY KEY, executionId TEXT NOT NULL, eventType TEXT NOT NULL,
+            details TEXT NOT NULL, createdAtMs INTEGER NOT NULL)""")
+        db.execSQL("CREATE INDEX index_manual_execution_events_executionId_createdAtMs ON manual_execution_events(executionId, createdAtMs)")
+        db.execSQL("""CREATE TABLE manual_opportunity_dispositions (
+            dispositionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, bookmakerId TEXT NOT NULL,
+            eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
+            referenceOdds REAL NOT NULL, observedOdds REAL, proposedStake REAL NOT NULL,
+            reasonCode TEXT NOT NULL, createdAtMs INTEGER NOT NULL)""")
+        db.execSQL("CREATE UNIQUE INDEX index_manual_opportunity_dispositions_decisionKey ON manual_opportunity_dispositions(decisionKey)")
+        db.execSQL("CREATE INDEX index_manual_opportunity_dispositions_createdAtMs ON manual_opportunity_dispositions(createdAtMs)")
+        db.execSQL("""CREATE TABLE manual_ledger_entries (
+            entryId TEXT NOT NULL PRIMARY KEY, idempotencyKey TEXT NOT NULL, executionId TEXT NOT NULL,
+            kind TEXT NOT NULL, amount REAL NOT NULL, signedDelta REAL NOT NULL, createdAtMs INTEGER NOT NULL)""")
+        db.execSQL("CREATE UNIQUE INDEX index_manual_ledger_entries_idempotencyKey ON manual_ledger_entries(idempotencyKey)")
+        db.execSQL("CREATE INDEX index_manual_ledger_entries_executionId_createdAtMs ON manual_ledger_entries(executionId, createdAtMs)")
+        db.execSQL("""CREATE TABLE manual_learner_observations (
+            observationId TEXT NOT NULL PRIMARY KEY, executionId TEXT NOT NULL, decisionKey TEXT NOT NULL,
+            predictionId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
+            conservativeProbability REAL NOT NULL, outcome INTEGER NOT NULL, netProfit REAL NOT NULL,
+            closedAtMs INTEGER NOT NULL, resultSourceId TEXT NOT NULL)""")
+        db.execSQL("CREATE UNIQUE INDEX index_manual_learner_observations_executionId ON manual_learner_observations(executionId)")
+        db.execSQL("CREATE INDEX index_manual_learner_observations_closedAtMs ON manual_learner_observations(closedAtMs)")
+        db.execSQL("""CREATE TABLE bankroll_accounts (
+            accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL,
+            createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)""")
+    }
+}

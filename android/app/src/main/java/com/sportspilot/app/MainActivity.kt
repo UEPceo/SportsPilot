@@ -67,6 +67,7 @@ private fun SportsPilotApp() {
                 }
                 BankrollCard()
                 BwinConnectionCard()
+                OddsApiConnectionCard()
                 ManualExecutionCard()
                 ManualExecutionLifecycleCard()
             }
@@ -199,6 +200,115 @@ private fun BwinConnectionCard() {
     }
 }
 
+
+@Composable
+private fun OddsApiConnectionCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var apiKey by remember { mutableStateOf(OddsApiCredentialStore.load(context).orEmpty()) }
+    var leagueKey by remember { mutableStateOf("soccer_spain_la_liga") }
+    var client by remember { mutableStateOf<TheOddsApiClient?>(null) }
+    var sports by remember { mutableStateOf(emptyList<OddsApiSport>()) }
+    var status by remember { mutableStateOf("Clave pendiente. La consulta del catálogo /sports es gratuita.") }
+    var quota by remember { mutableStateOf("Cuota no consultada.") }
+    var eventSummary by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("The Odds API · referencia Pinnacle", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Solo lectura. La clave se cifra con Android Keystore. No se consulta la API automáticamente. " +
+                    "El catálogo /sports no consume créditos; cada consulta de un mercado 1X2 con Pinnacle se reserva como 1 crédito.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("API key (no la compartas por el chat)") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true
+            )
+            Button(enabled = !busy && apiKey.isNotBlank(), onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        withContext(Dispatchers.IO) {
+                            OddsApiCredentialStore.save(context, apiKey.trim())
+                        }
+                        client = TheOddsApiClient(apiKey.trim())
+                        status = "Clave guardada cifrada. Consulta el catálogo para comprobar acceso."
+                    } catch (error: Exception) {
+                        status = error.message ?: "No se pudo guardar la clave."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Guardar clave de forma segura") }
+            Button(enabled = !busy && apiKey.isNotBlank(), onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val activeClient = TheOddsApiClient(apiKey.trim())
+                        val result = withContext(Dispatchers.IO) {
+                            OddsApiCredentialStore.save(context, apiKey.trim())
+                            activeClient.getSports()
+                        }
+                        client = activeClient
+                        sports = result.first
+                        quota = "Créditos restantes: ${result.second ?: "no informado"} · usados: ${result.third ?: "no informado"} · coste catálogo: 0"
+                        status = "Catálogo recibido: ${sports.size} deportes/competiciones."
+                    } catch (error: Exception) {
+                        status = error.message ?: "Fallo consultando catálogo."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Comprobar catálogo gratuito") }
+            val soccerSports = sports.filter { it.key.startsWith("soccer_") }
+            if (soccerSports.isNotEmpty()) {
+                Text("Claves de fútbol detectadas: " + soccerSports.take(12).joinToString { it.key }, style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedTextField(
+                value = leagueKey,
+                onValueChange = { leagueKey = it.trim() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Sport key (ej. soccer_spain_la_liga)") },
+                singleLine = true
+            )
+            Button(enabled = !busy && client != null && leagueKey.startsWith("soccer_"), onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        val result = withContext(Dispatchers.IO) { client!!.getPinnacle1x2(leagueKey) }
+                        eventSummary = "Eventos: ${result.events} · eventos con Pinnacle: ${result.pinnacleEvents} · mercados 1X2 completos: ${result.completeOneXTwoMarkets}"
+                        quota = "Créditos restantes: ${result.creditsRemaining ?: "no informado"} · usados: ${result.creditsUsed ?: "no informado"} · coste última llamada: ${result.lastRequestCost ?: "no informado"}"
+                        status = if (result.pinnacleEvents > 0) "Respuesta recibida. Datos de referencia transitorios; todavía no son oportunidades operativas."
+                            else "Respuesta válida, pero no se han recibido cuotas Pinnacle para esta competición."
+                    } catch (error: Exception) {
+                        status = error.message ?: "Fallo consultando cuotas."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Consultar Pinnacle 1X2 · 1 crédito") }
+            if (busy) CircularProgressIndicator()
+            Text(quota, style = MaterialTheme.typography.bodySmall)
+            if (eventSummary.isNotBlank()) Text(eventSummary, style = MaterialTheme.typography.bodySmall)
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            Button(enabled = !busy, onClick = {
+                OddsApiCredentialStore.clear(context)
+                apiKey = ""
+                client = null
+                sports = emptyList()
+                eventSummary = ""
+                quota = "Cuota no consultada."
+                status = "Clave eliminada del almacenamiento seguro."
+            }) { Text("Eliminar API key") }
+        }
+    }
+}
 
 @Composable
 private fun BankrollCard() {

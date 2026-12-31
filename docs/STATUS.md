@@ -33,6 +33,11 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24, ECE ≤0.05 and positive 95% lower net-yield bound) are conservative initial gates, not empirical proof. No model is currently registered or approved. Android Bwin ingestion is not validated against an authorized account or physical device; WorkManager periodic execution is at least 15 minutes, not real-time. No real odds, end-to-end recommendation flow or profitability are claimed.
 
 
+## Manual bet capture UX (2026-12-31)
+- A recommendation exposes a direct `He apostado` action. The confirmation panel requires the user to enter the accepted Bwin odds and stake; it deliberately does not prefill the accepted price from the recommendation.
+- The user can cancel without recording an execution. Saving revalidates the accepted price, stake and bankroll limits and writes the execution, audit event and ledger debit atomically.
+- A recommendation not taken can be marked with a controlled disposition; no disposition is treated as a placed wager.
+
 ## Error diagnostics
 - Runtime failures are stored in Room with component, operation, stable error code, severity, retryability, first/last occurrence, occurrence count, correlation ID and optional SHA-256 stack digest.
 - Fingerprints deduplicate recurring incidents; safe messages omit provider response bodies and credentials.

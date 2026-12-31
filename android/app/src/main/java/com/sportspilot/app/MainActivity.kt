@@ -307,7 +307,7 @@ private fun ManualExecutionCard() {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Registro de ejecución manual", style = MaterialTheme.typography.titleMedium)
             Text(
-                "SportsPilot recomienda; tú ejecutas en la aplicación oficial de Bwin. Registra aquí la cuota y el importe realmente aceptados. El stake se valida contra el bankroll completo y los límites de riesgo.",
+                "Cuando hayas confirmado la apuesta en Bwin, pulsa «He apostado» en su oportunidad e introduce la cuota y el stake que Bwin aceptó. No se registra nada hasta que confirmes esos dos datos.",
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(
@@ -327,7 +327,7 @@ private fun ManualExecutionCard() {
                 decisions.forEach { decision ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("${decision.eventId} · ${decision.selectionId}")
+                            Text("${decision.eventId} · ${decision.marketId} · ${decision.selectionId}")
                             Text(
                                 "Cuota Bwin/ref. ${"%.3f".format(java.util.Locale.US, decision.executableOdds)} · ${decision.bookmakerId}",
                                 style = MaterialTheme.typography.bodySmall
@@ -338,7 +338,8 @@ private fun ManualExecutionCard() {
                             selectedDecisionKey = decision.idempotencyKey
                             minimumOdds = "%.3f".format(java.util.Locale.US,
                                 ManualExecutionPolicy.minimumOdds(decision.modelProbability))
-                            acceptedOdds = "%.3f".format(java.util.Locale.US, decision.executableOdds)
+                            // User must enter the actual Bwin-accepted price.
+                            acceptedOdds = ""
                             acceptedStake = ""
                             scope.launch {
                                 recommendedStake = withContext(Dispatchers.IO) {
@@ -348,7 +349,7 @@ private fun ManualExecutionCard() {
                                 acceptedStake = "%.2f".format(java.util.Locale.US, recommendedStake)
                             }
                             status = "Oportunidad seleccionada. Stake calculado sobre el bankroll Bwin y límites de riesgo."
-                        }) { Text("Seleccionar") }
+                        }) { Text("He apostado") }
                         Button(onClick = {
                             scope.launch {
                                 busy = true
@@ -376,7 +377,8 @@ private fun ManualExecutionCard() {
                 }
             }
             if (selectedDecisionKey.isNotBlank()) {
-                Text("Seleccionada: ${selectedDecisionKey.take(16)}", style = MaterialTheme.typography.labelMedium)
+                Text("Confirmar apuesta tomada · ${selectedDecisionKey.take(12)}", style = MaterialTheme.typography.titleSmall)
+                Text("Comprueba en Bwin el precio final y el importe aceptado. La cuota recomendada no se copia como si fuera una ejecución real.")
                 OutlinedTextField(
                     value = minimumOdds, onValueChange = {},
                     modifier = Modifier.fillMaxWidth(), label = { Text("Cuota mínima calculada (EV neto ≥ 2 %)") },
@@ -400,7 +402,7 @@ private fun ManualExecutionCard() {
                 )
                 OutlinedTextField(
                     value = acceptedStake, onValueChange = { acceptedStake = it },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("Importe realmente aceptado") }, singleLine = true
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Stake realmente aceptado (€)") }, singleLine = true
                 )
                 Button(
                     enabled = !busy && minimumOdds.replace(',', '.').toDoubleOrNull() != null &&
@@ -428,7 +430,7 @@ private fun ManualExecutionCard() {
                             busy = false
                         }
                     }
-                ) { Text(if (busy) "Registrando…" else "Registrar apuesta aceptada") }
+                ) { Text(if (busy) "Guardando…" else "Confirmar y guardar apuesta") }
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
             if (history.isNotEmpty()) {

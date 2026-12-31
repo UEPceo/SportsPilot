@@ -120,3 +120,19 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 
 ## Orden de ejecución
 Validar CI y migración Room v2; construir el generador de predicciones/feature store con fuentes autorizadas; después implementar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. La ejecución manual es solo registro posterior a una apuesta realizada por el usuario; no habilita LIVE ni automatiza la casa. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.
+
+
+## Integración del circuito de datos y edge (31 Dec 2026)
+
+- [x] Contrato común de observación de mercado entre Python y Rust FFI.
+- [x] Adaptador Android The Odds API EU 1X2 multi-bookmaker con captura de timestamp del mercado y recepción separada.
+- [x] Matching canónico estricto contra fixtures Bwin y mapeo de los tres resultados a los IDs nativos de mercado/selección.
+- [x] Exclusión de eventos ambiguos, mercados incompletos, timestamps futuros y referencias obsoletas.
+- [x] Inyección transitoria de referencias externas en Rust sin persistir cuotas del proveedor mientras no se verifiquen derechos de retención.
+- [x] Coordinador conectado a PaperCycleCoordinator: Market Reference → Value/Edge → Execution Preflight → Circuit Breaker/Risk → reserva atómica → reconciliación.
+- [ ] Verificar latencia/delay de cada bookmaker de referencia y habilitar referenceEligible solo con evidencia.
+- [ ] Confirmar al menos dos fuentes independientes disponibles para cada evento/mercado en el plan gratuito real.
+- [ ] Validar acceso Bwin autorizado y recibir cuotas ejecutables reales.
+- [ ] Integrar generador de predicciones aprobado; sin este componente no se invoca automáticamente el coordinador.
+- [ ] Pruebas Android instrumentadas del matching/mapeo contra fixtures representativos y end-to-end con proveedores simulados.
+- [ ] Validación OOS, CLV y rentabilidad neta con datos prospectivos; sin ello no se habilitan recomendaciones de dinero real.

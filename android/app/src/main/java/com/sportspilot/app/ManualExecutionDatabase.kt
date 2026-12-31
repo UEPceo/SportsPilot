@@ -125,6 +125,12 @@ interface ManualExecutionDao {
     @Transaction
     suspend fun importLegacyTrackedBet(bet: TrackedBetRecord, legs: List<TrackedBetLegRecord>): Boolean {
         if (bet.betId.isBlank() || legs.isEmpty() || legs.any { it.betId != bet.betId }) return false
+        if (!bet.stake.isFinite() || bet.stake <= 0.0 || bet.createdAtMs <= 0L) return false
+        if (bet.status != "open" && (
+                bet.grossReturn == null || !bet.grossReturn.isFinite() || bet.grossReturn < 0.0 ||
+                bet.settledAtMs == null || bet.settledAtMs <= bet.createdAtMs ||
+                bet.resultSourceId.isNullOrBlank()
+            )) return false
         if (trackedBet(bet.betId) != null) return false
         importTrackedBetRow(bet)
         importTrackedLegRows(legs)
@@ -135,9 +141,9 @@ interface ManualExecutionDao {
             amount = bet.stake, signedDelta = -bet.stake, createdAtMs = bet.createdAtMs
         ))
         if (bet.status != "open") {
-            val gross = bet.grossReturn ?: return false
-            val settledAt = bet.settledAtMs ?: return false
-            val source = bet.resultSourceId?.takeIf { it.isNotBlank() } ?: return false
+            val gross = requireNotNull(bet.grossReturn)
+            val settledAt = requireNotNull(bet.settledAtMs)
+            val source = requireNotNull(bet.resultSourceId)
             insertLedgerEntry(ManualLedgerEntryRecord(
                 entryId = "tracked:${bet.betId}:return",
                 idempotencyKey = "tracked:${bet.betId}:return",
@@ -254,17 +260,17 @@ interface ManualExecutionDao {
     suspend fun ledgerDelta(): Double
     @Query("SELECT (SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted') + (SELECT COALESCE(SUM(stake), 0.0) FROM tracked_bets WHERE status = 'open')")
     suspend fun openStakeTotal(): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId")
+    @Query("SELECT (SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId) + (SELECT COALESCE(SUM(b.stake), 0.0) FROM tracked_bets b INNER JOIN tracked_bet_legs l ON l.betId = b.betId WHERE b.status = 'open' AND l.fixtureId = :eventId)")
     suspend fun openStakeForEvent(eventId: String): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND (sportId = :sportId OR sportId = 'legacy_unknown')")
     suspend fun openStakeForSport(sportId: String): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND marketId = :marketId")
+    @Query("SELECT (SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND marketId = :marketId) + (SELECT COALESCE(SUM(b.stake), 0.0) FROM tracked_bets b INNER JOIN tracked_bet_legs l ON l.betId = b.betId WHERE b.status = 'open' AND l.market = :marketId)")
     suspend fun openStakeForMarket(marketId: String): Double
-    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND bookmakerId = :bookmakerId")
+    @Query("SELECT (SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND bookmakerId = :bookmakerId) + (SELECT COALESCE(SUM(stake), 0.0) FROM tracked_bets WHERE status = 'open' AND bookmaker = :bookmakerId)")
     suspend fun openStakeForBookmaker(bookmakerId: String): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND (riskGroupId = :riskGroupId OR riskGroupId = 'legacy_unknown')")
     suspend fun openStakeForRiskGroup(riskGroupId: String): Double
-    @Query("SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND settledAtMs <= :untilMs AND netProfit < 0")
+    @Query("SELECT (SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND settledAtMs <= :untilMs AND netProfit < 0) + (SELECT COALESCE(SUM(-netProfit), 0.0) FROM tracked_bets WHERE settledAtMs >= :sinceMs AND settledAtMs <= :untilMs AND netProfit < 0)")
     suspend fun realizedLossBetween(sinceMs: Long, untilMs: Long): Double
     @Query("SELECT * FROM manual_executions WHERE settledAtMs IS NOT NULL AND status IN ('settled_won','settled_lost') ORDER BY settledAtMs DESC LIMIT :limit")
     suspend fun recentBinarySettlements(limit: Int): List<ManualExecutionRecord>

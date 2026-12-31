@@ -43,5 +43,6 @@ class ManualExecutionPolicyTest {
         assertEquals(20.5, ManualExecutionPolicy.grossReturn("won", 10.0, 2.05)!!, 1e-12)
         assertEquals(0.0, ManualExecutionPolicy.grossReturn("lost", 10.0, 2.05)!!, 1e-12)
         assertEquals(10.0, ManualExecutionPolicy.grossReturn("void", 10.0, 2.05)!!, 1e-12)
+        assertEquals(19.45, ManualExecutionPolicy.grossReturn("won", 10.0, 2.05, 0.1)!!, 1e-12)
     }
 }

@@ -44,8 +44,8 @@ object ManualExecutionPolicy {
     fun netEv(probability: Double, odds: Double, commissionRate: Double): Double =
         probability * (odds - 1.0) * (1.0 - commissionRate) - (1.0 - probability)
 
-    fun grossReturn(outcome: String, stake: Double, odds: Double): Double? = when (outcome) {
-        "won" -> stake * odds
+    fun grossReturn(outcome: String, stake: Double, odds: Double, commissionRate: Double = 0.0): Double? = when (outcome) {
+        "won" -> stake + stake * (odds - 1.0) * (1.0 - commissionRate)
         "lost" -> 0.0
         "void", "push" -> stake
         else -> null
@@ -105,7 +105,7 @@ class ManualExecutionRepository(
             ?: return ManualExecutionResult.Rejected("manual_execution_not_found")
         if (current.status != "accepted" || current.settledAtMs != null || nowMs <= current.createdAtMs)
             return ManualExecutionResult.Rejected("manual_execution_not_open")
-        val gross = ManualExecutionPolicy.grossReturn(outcome, current.acceptedStake, current.acceptedOdds)
+        val gross = ManualExecutionPolicy.grossReturn(outcome, current.acceptedStake, current.acceptedOdds, current.commissionRate)
             ?: return ManualExecutionResult.Rejected("unsupported_settlement_outcome")
         val profit = gross - current.acceptedStake
         val event = ManualExecutionEventRecord(

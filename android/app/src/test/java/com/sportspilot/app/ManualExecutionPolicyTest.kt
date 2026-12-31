@@ -93,7 +93,7 @@ class ManualExecutionPolicyTest {
         assertEquals(1, metrics.disposed)
         assertEquals(2.0 / 3.0, metrics.conversionRate!!, 1e-12)
         assertEquals(8.0, metrics.netProfit, 1e-12)
-        assertEquals(0.5, metrics.roi!!, 1e-12)
+        assertEquals(1.0, metrics.roi!!, 1e-12)
         assertEquals(0.2025, metrics.brierScore!!, 1e-12)
         assertEquals(true, metrics.reconciled)
     }

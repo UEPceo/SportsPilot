@@ -36,6 +36,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
         require(maxReferenceAgeMs > 0L && maxKickoffDifferenceMs >= 0L)
 
         val providerMarkets = client.fetchEuropeanReferenceMarkets(sportKey)
+        val approvedSources = approvedFixedOddsBookmakers.map { it.trim().lowercase() }.toSet()
         val fixtures = dao.fixturesForSport(bwinSportId)
         var unmatched = 0
         var ambiguous = 0
@@ -49,7 +50,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
                 val raw = runCatching { JSONObject(fixture.rawJson) }.getOrNull() ?: return@filter false
                 val teams = participants(raw) ?: return@filter false
                 val bwinStart = startAtMs(raw) ?: return@filter false
-                providerStart != null &&
+                providerStart != null && providerStart > nowMs && bwinStart > nowMs &&
                     OddsReferenceIdentity.normalized(teams.first) == OddsReferenceIdentity.normalized(providerMarket.homeTeam) &&
                     OddsReferenceIdentity.normalized(teams.second) == OddsReferenceIdentity.normalized(providerMarket.awayTeam) &&
                     abs(bwinStart - providerStart) <= maxKickoffDifferenceMs
@@ -132,7 +133,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
                     receivedAtMs = nowMs,
                     available = true,
                     referenceEligible = pinnacleAndBookmakerDelayVerified &&
-                        providerMarket.bookmakerKey in approvedFixedOddsBookmakers,
+                        providerMarket.bookmakerKey.lowercase() in approvedSources,
                     isExchange = false,
                     commissionRate = 0.0
                 )
@@ -145,12 +146,12 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
             .distinct()
             .count()
         val eligible = pinnacleAndBookmakerDelayVerified &&
-            approvedFixedOddsBookmakers.size >= 2 && independentSources >= 2
+            approvedSources.size >= 2 && independentSources >= 2
         val reason = when {
             providerMarkets.isEmpty() -> "no_european_reference_markets"
             matched == 0 -> "no_unambiguous_complete_bwin_market_match"
             !pinnacleAndBookmakerDelayVerified -> "reference_delay_not_verified"
-            approvedFixedOddsBookmakers.size < 2 -> "fewer_than_two_fixed_odds_sources_approved"
+            approvedSources.size < 2 -> "fewer_than_two_fixed_odds_sources_approved"
             independentSources < 2 -> "fewer_than_two_independent_reference_bookmakers"
             else -> null
         }

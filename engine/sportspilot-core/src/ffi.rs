@@ -79,7 +79,7 @@ pub fn evaluate_request(request: EvaluateRequest) -> EvaluateResponse {
         quote_observed_at_ms:request.quote_observed_at_ms, now_ms:request.now_ms,
         max_quote_age_ms:request.max_quote_age_ms, min_net_ev:request.min_net_ev,
     };
-    let (assessment, conservative_probability, quote_age_ms) = match evaluate(&candidate) {
+    let (_assessment, conservative_probability, quote_age_ms) = match evaluate(&candidate) {
         Ok(StrategyDecision::Eligible { assessment, conservative_probability, quote_age_ms }) =>
             (assessment, conservative_probability, quote_age_ms),
         Ok(StrategyDecision::Rejected(reason)) => return EvaluateResponse::rejected(match reason {

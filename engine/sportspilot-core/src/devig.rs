@@ -20,7 +20,7 @@ pub fn remove_vig(odds: &[f64], method: DevigMethod) -> EngineResult<FairProbabi
     let sum: f64 = raw.iter().sum();
     if !sum.is_finite() || sum <= 0.0 { return Err(EngineError::InvalidProbability); }
     let (probabilities, parameter) = match method {
-        DevigMethod::Proportional => (raw.iter().map(|p| p / sum).collect(), None),
+        DevigMethod::Proportional => (raw.iter().map(|p| p / sum).collect::<Vec<_>>(), None),
         DevigMethod::Power => {
             let mut low = 0.0;
             let mut high = 64.0;

@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from sportspilot_research.calibration import fit_platt_calibrator
 
 

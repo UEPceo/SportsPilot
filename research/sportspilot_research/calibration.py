@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite, log
-from collections.abc import Sequence
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression

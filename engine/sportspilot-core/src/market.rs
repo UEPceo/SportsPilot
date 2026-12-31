@@ -136,7 +136,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod reference_tests {
     use super::*;
     #[test]
     fn reference_aggregates_only_requested_market_selection_and_ignores_stale_quotes() {

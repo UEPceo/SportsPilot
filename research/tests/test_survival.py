@@ -1,5 +1,4 @@
 import pytest
-
 from sportspilot_research.survival import simulate_survival
 
 

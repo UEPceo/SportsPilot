@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from collections.abc import Sequence
-from math import isfinite
+from dataclasses import dataclass
 
 import numpy as np
 

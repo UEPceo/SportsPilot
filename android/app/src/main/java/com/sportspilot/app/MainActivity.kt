@@ -518,6 +518,7 @@ private fun OddsApiConnectionCard() {
 private fun FootballDataConnectionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val database = remember { SportsPilotDatabase.get(context) }
     var token by remember { mutableStateOf(runCatching { FootballDataCredentialStore.load(context) }.getOrNull().orEmpty()) }
     var snapshot by remember { mutableStateOf<FootballDataSnapshot?>(null) }
     var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar LaLiga.") }
@@ -547,7 +548,15 @@ private fun FootballDataConnectionCard() {
                     try {
                         val result = withContext(Dispatchers.IO) {
                             FootballDataCredentialStore.save(context, token.trim())
-                            FootballDataAndroidClient(token.trim()).loadLaLiga(season)
+                            val loaded = FootballDataAndroidClient(token.trim()).loadLaLiga(season)
+                            val now = System.currentTimeMillis()
+                            database.dao().upsertSport(SportRecord(
+                                sportId = "soccer_spain_la_liga",
+                                name = "LaLiga · football-data.org",
+                                updatedAtMs = now
+                            ))
+                            loaded.fixtures.forEach { database.dao().upsertFixture(it) }
+                            loaded
                         }
                         snapshot = result
                         status = "Conexión correcta · temporada ${result.season}/${result.season + 1} · datos recibidos."

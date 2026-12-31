@@ -18,11 +18,11 @@ data class InPlayEventStateRecord(
     val observedAtMs: Long,
     val receivedAtMs: Long,
     val phase: String,
-    val minute: Int,
-    val homeScore: Int,
-    val awayScore: Int,
-    val homeRedCards: Int,
-    val awayRedCards: Int,
+    val minute: Int?,
+    val homeScore: Int?,
+    val awayScore: Int?,
+    val homeRedCards: Int?,
+    val awayRedCards: Int?,
     val evidenceJson: String
 )
 
@@ -66,9 +66,9 @@ data class InPlayDecisionRecord(
 
 data class InPlayEventStateInput(
     val eventId: String, val sportId: String, val sourceId: String, val sourceEventId: String,
-    val eventSequence: Long, val observedAtMs: Long, val receivedAtMs: Long, val phase: String,
-    val minute: Int, val homeScore: Int, val awayScore: Int, val homeRedCards: Int,
-    val awayRedCards: Int, val evidenceJson: String
+    val observedAtMs: Long, val receivedAtMs: Long, val phase: String,
+    val minute: Int?, val homeScore: Int?, val awayScore: Int?, val homeRedCards: Int?,
+    val awayRedCards: Int?, val evidenceJson: String
 )
 
 sealed interface InPlayIngestResult {
@@ -81,28 +81,27 @@ sealed interface InPlayIngestResult {
 class InPlayEventStateRepository(private val dao: SportsPilotDao) {
     suspend fun ingest(input: InPlayEventStateInput): InPlayIngestResult {
         if (input.eventId.isBlank() || input.sportId.isBlank() || input.sourceId.isBlank() ||
-            input.sourceEventId.isBlank() || input.eventSequence <= 0L || input.observedAtMs <= 0L ||
-            input.receivedAtMs < input.observedAtMs || input.minute !in 0..300 ||
-            input.homeScore !in 0..99 || input.awayScore !in 0..99 ||
-            input.homeRedCards !in 0..10 || input.awayRedCards !in 0..10 ||
-            input.phase !in setOf("first_half", "half_time", "second_half", "extra_time", "finished", "suspended") ||
+            input.sourceEventId.isBlank() || input.observedAtMs <= 0L ||
+            input.receivedAtMs < input.observedAtMs || (input.minute != null && input.minute !in 0..300) ||
+            (input.homeScore != null && input.homeScore !in 0..99) || (input.awayScore != null && input.awayScore !in 0..99) ||
+            (input.homeRedCards != null && input.homeRedCards !in 0..10) || (input.awayRedCards != null && input.awayRedCards !in 0..10) ||
+            input.phase !in setOf("first_half", "half_time", "second_half", "extra_time", "in_progress", "break", "finished", "suspended") ||
             runCatching { JSONObject(input.evidenceJson) }.isFailure
         ) return InPlayIngestResult.Rejected("invalid_event_state")
         val stateId = digest(listOf(input.eventId, input.sportId, input.sourceId, input.sourceEventId,
-            input.eventSequence.toString(), input.observedAtMs.toString(), input.phase, input.minute.toString(),
-            input.homeScore.toString(), input.awayScore.toString(), input.homeRedCards.toString(),
+            input.phase, input.minute.toString(), input.homeScore.toString(), input.awayScore.toString(), input.homeRedCards.toString(),
             input.awayRedCards.toString(), input.evidenceJson).joinToString("|"))
         val record = InPlayEventStateRecord(
             stateEvidenceId = stateId, eventId = input.eventId, sportId = input.sportId,
             sourceId = input.sourceId, sourceEventId = input.sourceEventId,
-            eventSequence = input.eventSequence, observedAtMs = input.observedAtMs,
+            eventSequence = 1L, observedAtMs = input.observedAtMs,
             receivedAtMs = input.receivedAtMs, phase = input.phase, minute = input.minute,
             homeScore = input.homeScore, awayScore = input.awayScore,
             homeRedCards = input.homeRedCards, awayRedCards = input.awayRedCards,
             evidenceJson = input.evidenceJson
         )
         return try {
-            val inserted = dao.insertInPlayStateMonotonic(record)
+            val inserted = dao.insertNextInPlayState(record)
             if (inserted == -2L) InPlayIngestResult.Rejected("out_of_order_event_state")
             else if (inserted == -1L) {
                 val existing = dao.inPlayEventState(input.eventId, input.eventSequence)
@@ -209,11 +208,11 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
                     put("observed_at_ms", state.observedAtMs)
                     put("now_ms", nowMs)
                     put("phase", state.phase)
-                    put("minute", state.minute)
-                    put("home_score", state.homeScore)
-                    put("away_score", state.awayScore)
-                    put("home_red_cards", state.homeRedCards)
-                    put("away_red_cards", state.awayRedCards)
+                    put("minute", state.minute ?: JSONObject.NULL)
+                    put("home_score", state.homeScore ?: JSONObject.NULL)
+                    put("away_score", state.awayScore ?: JSONObject.NULL)
+                    put("home_red_cards", state.homeRedCards ?: JSONObject.NULL)
+                    put("away_red_cards", state.awayRedCards ?: JSONObject.NULL)
                     put("updated_probability", prediction.probability)
                     put("probability_standard_error", prediction.standardError)
                     put("decimal_odds_now", quote.decimalOdds)

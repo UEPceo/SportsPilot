@@ -94,15 +94,25 @@ interface SportsPilotDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertInPlayEventState(record: InPlayEventStateRecord): Long
     @Transaction
-    suspend fun insertInPlayStateMonotonic(record: InPlayEventStateRecord): Long {
+    suspend fun insertNextInPlayState(record: InPlayEventStateRecord): Long {
         val latest = latestInPlayEventState(record.eventId)
-        if (latest != null && record.eventSequence < latest.eventSequence) return -2L
-        return insertInPlayEventState(record)
+        if (latest != null && record.observedAtMs < latest.observedAtMs) return -2L
+        val duplicate = inPlayEventStateByEvidenceId(record.stateEvidenceId)
+        if (duplicate != null) {
+            touchInPlayEventState(record.stateEvidenceId, record.receivedAtMs)
+            return -1L
+        }
+        val nextSequence = (latest?.eventSequence ?: 0L) + 1L
+        return insertInPlayEventState(record.copy(eventSequence = nextSequence))
     }
     @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId ORDER BY eventSequence DESC LIMIT 1")
     suspend fun latestInPlayEventState(eventId: String): InPlayEventStateRecord?
     @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId AND eventSequence = :sequence LIMIT 1")
     suspend fun inPlayEventState(eventId: String, sequence: Long): InPlayEventStateRecord?
+    @Query("SELECT * FROM in_play_event_states WHERE stateEvidenceId = :stateEvidenceId LIMIT 1")
+    suspend fun inPlayEventStateByEvidenceId(stateEvidenceId: String): InPlayEventStateRecord?
+    @Query("UPDATE in_play_event_states SET receivedAtMs = :receivedAtMs WHERE stateEvidenceId = :stateEvidenceId")
+    suspend fun touchInPlayEventState(stateEvidenceId: String, receivedAtMs: Long): Int
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertInPlayPrediction(record: InPlayPredictionRecord)
     @Query("SELECT * FROM in_play_predictions WHERE positionId = :positionId AND eventSequence = :sequence LIMIT 1")

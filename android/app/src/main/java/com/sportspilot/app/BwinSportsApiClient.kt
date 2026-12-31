@@ -44,6 +44,7 @@ class BwinSportsApiClient(context: Context) {
     private val globalRequestLock = Mutex()
     private val requestTimes = ArrayDeque<Long>()
     private val fixtureCache = ConcurrentHashMap<String, JSONObject>()
+    private val scoreboardCache = ConcurrentHashMap<String, JSONObject>()
 
     suspend fun getSports(): BwinApiPage = getPage(
         endpoint = "sports",
@@ -87,6 +88,38 @@ class BwinSportsApiClient(context: Context) {
         )
         mergeFixtureCache(sportId, page)
         return page
+    }
+
+
+    suspend fun getScoreboards(
+        sportId: String,
+        fixtureIds: List<String> = emptyList(),
+        nextUrl: String? = null
+    ): BwinApiPage {
+        require(sportId.isNotBlank())
+        val params = if (fixtureIds.isEmpty()) emptyMap() else mapOf("fixtureIds" to fixtureIds.joinToString(","))
+        val path = "/offer/api/$sportId/$country/scoreboards"
+        val page = getPage(
+            endpoint = "scoreboards", sportId = sportId, path = path, params = params,
+            nextUrl = nextUrl, minimumIntervalMs = 2_000L
+        )
+        mergeScoreboardCache(sportId, page)
+        return page
+    }
+
+    fun cachedScoreboards(sportId: String): List<JSONObject> =
+        scoreboardCache.filterKeys { it.startsWith("$sportId:") }.values.toList()
+
+    private fun mergeScoreboardCache(sportId: String, page: BwinApiPage) {
+        val prefix = "$sportId:"
+        if (page.responseType == "full") scoreboardCache.keys.filter { it.startsWith(prefix) }.forEach(scoreboardCache::remove)
+        page.items.forEach { item ->
+            val ids = item.optJSONArray("id") ?: return@forEach
+            val id = (0 until ids.length()).asSequence().mapNotNull { ids.optJSONObject(it) }
+                .map { it.optString("full").ifBlank { it.optString("entityId") } }
+                .firstOrNull { it.isNotBlank() } ?: return@forEach
+            scoreboardCache[prefix + id] = item
+        }
     }
 
     suspend fun syncCurrentOffer(): BwinSyncSummary {

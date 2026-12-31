@@ -67,3 +67,10 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - At least two independent bookmaker sources are required for the exact target event and market. Reference eligibility is false by default until delay/source semantics are independently verified.
 - Python research collector emits the same Rust market-quote contract and has tests for complete three-outcome groups and fail-closed eligibility.
 - This is integration code, not an operational end-to-end feed: no approved Bwin credentials, no Odds API key/live provider response, no verified latency, no approved prediction model, and no continuous prediction worker. No real opportunity or profitability is claimed.
+
+
+## Strict 1X2 reference completeness (31 Dec 2026)
+- The Rust candidate pipeline now requires exactly three distinct outcomes per independent source before de-vigging the 1X2 market.
+- A source that consistently omits the draw (or any other outcome) cannot create an apparently valid two-way reference for a three-way market.
+- The generic reference aggregation primitive remains available for explicitly variable-outcome markets; the current SportsPilot candidate pipeline uses the strict three-outcome path.
+- Regression tests cover the previously unsafe incomplete-source case and verify that no PAPER reservation or ledger debit occurs.

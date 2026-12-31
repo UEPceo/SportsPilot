@@ -190,6 +190,8 @@ def rust_market_quote_inputs(
             observed = parse_utc(observation.provider_timestamp) if observation.provider_timestamp else received
             if received > captured_now or observed > captured_now:
                 break
+            if observation.commence_at is None or captured_now >= parse_utc(observation.commence_at):
+                break
             if captured_now - received > max_age or captured_now - observed > max_age:
                 break
         else:

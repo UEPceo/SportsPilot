@@ -1,0 +1,63 @@
+package com.sportspilot.app
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class FootballDataFeatureEngineTest {
+    private val asOf = java.time.Instant.parse("2026-12-30T12:00:00Z").toEpochMilli()
+
+    private fun match(
+        id: Long, date: String, home: Long, away: Long,
+        hg: Int?, ag: Int?, status: String = "FINISHED", seen: Long = asOf
+    ) = FixtureRecord(
+        fixtureId = "football-data:$id",
+        sportId = "soccer_spain_la_liga",
+        lastSeenAtMs = seen,
+        rawJson = org.json.JSONObject()
+            .put("provider", "football-data.org").put("competition", "PD")
+            .put("utcDate", date).put("status", status)
+            .put("homeTeamId", home).put("awayTeamId", away)
+            .put("homeGoals", hg ?: org.json.JSONObject.NULL)
+            .put("awayGoals", ag ?: org.json.JSONObject.NULL).toString()
+    )
+
+    @Test fun estimatesProbabilitiesFromOnlyPriorFinishedMatches() {
+        val history = listOf(
+            match(1, "2026-11-01T15:00:00Z", 1, 3, 2, 0),
+            match(2, "2026-11-08T15:00:00Z", 1, 4, 1, 1),
+            match(3, "2026-11-02T15:00:00Z", 5, 2, 0, 2),
+            match(4, "2026-11-09T15:00:00Z", 6, 2, 1, 3),
+            match(5, "2026-12-31T15:00:00Z", 1, 2, 9, 0, seen = asOf),
+            match(6, "2026-12-01T15:00:00Z", 1, 2, null, null, "SCHEDULED")
+        ) + match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
+
+        val result = FootballDataFeatureEngine.estimateFromRecords(history, "football-data:99", asOf)
+        assertNotNull(result)
+        result!!
+        assertEquals(4, result.trainingMatches)
+        assertEquals(2, result.homeVenueMatches)
+        assertEquals(2, result.awayVenueMatches)
+        assertEquals(1.0, result.homeProbability + result.drawProbability + result.awayProbability, 1e-8)
+        assertTrue(result.homeProbability > result.awayProbability)
+        assertTrue(result.expectedHomeGoals.isFinite() && result.expectedHomeGoals > 0.0)
+    }
+
+    @Test fun rejectsHistoryIngestedAfterDecisionTime() {
+        val late = asOf + 1_000L
+        val rows = listOf(
+            match(1, "2026-11-01T15:00:00Z", 1, 3, 2, 0, seen = late),
+            match(2, "2026-11-02T15:00:00Z", 5, 2, 0, 2, seen = late),
+            match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
+        )
+        assertNull(FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf))
+    }
+
+    @Test fun rejectsTargetThatHasAlreadyStarted() {
+        val rows = listOf(
+            match(1, "2026-11-01T15:00:00Z", 1, 3, 2, 0),
+            match(2, "2026-11-02T15:00:00Z", 5, 2, 0, 2),
+            match(99, "2026-12-29T20:00:00Z", 1, 2, null, null, "IN_PLAY")
+        )
+        assertNull(FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf))
+    }
+}

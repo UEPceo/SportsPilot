@@ -70,8 +70,29 @@ class BwinIngestionWorker(
             }
             Result.success()
         } catch (error: BwinApiException) {
+            ErrorTraceRepository(dao).record(
+                component = "bwin_ingestion",
+                operation = "doWork",
+                errorCode = if (error.retryable) "bwin_api_retryable" else "bwin_api_permanent",
+                severity = if (error.retryable) "warning" else "error",
+                retryable = error.retryable,
+                safeMessage = "Bwin provider request failed; response details intentionally omitted.",
+                nowMs = System.currentTimeMillis(),
+                correlationId = "bwin-$attemptedAt"
+            )
             if (error.retryable) Result.retry() else Result.failure()
         } catch (error: Exception) {
+            ErrorTraceRepository(dao).record(
+                component = "bwin_ingestion",
+                operation = "doWork",
+                errorCode = "bwin_ingestion_unhandled",
+                severity = "error",
+                retryable = true,
+                safeMessage = "Unhandled ingestion failure: " + error.javaClass.simpleName,
+                nowMs = System.currentTimeMillis(),
+                correlationId = "bwin-$attemptedAt",
+                stackDigest = ErrorTraceRepository.stackDigest(error)
+            )
             Result.retry()
         }
     }

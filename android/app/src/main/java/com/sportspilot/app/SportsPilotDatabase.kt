@@ -95,6 +95,23 @@ interface SportsPilotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSyncState(record: ProviderSyncState)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRuntimeError(record: RuntimeErrorRecord)
+    @Query("SELECT * FROM runtime_errors WHERE fingerprint = :fingerprint LIMIT 1")
+    suspend fun runtimeError(fingerprint: String): RuntimeErrorRecord?
+    @Query("SELECT * FROM runtime_errors WHERE resolvedAtMs IS NULL ORDER BY lastSeenAtMs DESC LIMIT :limit")
+    suspend fun unresolvedRuntimeErrors(limit: Int): List<RuntimeErrorRecord>
+    @Query("UPDATE runtime_errors SET resolvedAtMs = :resolvedAtMs WHERE fingerprint = :fingerprint AND resolvedAtMs IS NULL")
+    suspend fun resolveRuntimeError(fingerprint: String, resolvedAtMs: Long): Int
+    @Query("SELECT * FROM paper_ledger_entries ORDER BY createdAtMs ASC, entryId ASC")
+    suspend fun allPaperLedgerEntries(): List<PaperLedgerEntryRecord>
+    @Query("SELECT * FROM paper_decisions ORDER BY createdAtMs ASC, idempotencyKey ASC")
+    suspend fun allPaperDecisions(): List<PaperDecisionRecord>
+    @Query("SELECT * FROM paper_settlements ORDER BY settledAtMs ASC, idempotencyKey ASC")
+    suspend fun allPaperSettlements(): List<PaperSettlementRecord>
+    @Query("SELECT * FROM paper_exposure")
+    suspend fun allPaperExposures(): List<PaperExposureRecord>
+
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPaperAccountIfAbsent(record: PaperRuntimeAccountRecord): Long
@@ -349,9 +366,10 @@ interface SportsPilotDao {
         PaperExposureRecord::class,
         PaperDecisionRecord::class,
         PaperLedgerEntryRecord::class,
-        PaperSettlementRecord::class
+        PaperSettlementRecord::class,
+        RuntimeErrorRecord::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class SportsPilotDatabase : RoomDatabase() {
@@ -367,7 +385,7 @@ abstract class SportsPilotDatabase : RoomDatabase() {
                     SportsPilotDatabase::class.java,
                     "sportspilot.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

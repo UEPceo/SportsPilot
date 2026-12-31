@@ -41,8 +41,7 @@ OLD_MATCH_RE = re.compile(
 )
 NEW_MATCH_RE = re.compile(
     r"^(?P<time>\d{1,2}:\d{2})\s+(?P<home>.+?)\s+"
-    r"(?P<hg>\d+)-(?P<ag>\d+)\s+(?P<away>.+?)"
-    r"(?:\s+\((?P<htg>\d+)-(?P<hta>\d+)\))?$"
+    r"(?P<hg>\d+)-(?P<ag>\d+)(?:\s+\(\d+-\d+\))?\s+(?P<away>.+?)$"
 )
 
 
@@ -72,7 +71,7 @@ def parse_season(text: str, season: str) -> list[dict[str, object]]:
         stripped = raw.strip()
         if not stripped or stripped.startswith(("#", "=")):
             continue
-        round_match = re.search(r"(?:Matchday|Regular Season\s*-\s*)(\d+)", stripped)
+        round_match = re.search(r"(?:Matchday\s*|Regular Season\s*-\s*)(\d+)", stripped)
         if round_match:
             matchday = int(round_match.group(1))
             continue

@@ -376,7 +376,7 @@ interface ManualExecutionDao {
 abstract class ManualExecutionDatabase : RoomDatabase() {
     abstract fun dao(): ManualExecutionDao
     companion object {
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN predictionId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("CREATE TABLE IF NOT EXISTS manual_opportunity_dispositions (dispositionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, bookmakerId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL, referenceOdds REAL NOT NULL, observedOdds REAL, proposedStake REAL NOT NULL, reasonCode TEXT NOT NULL, createdAtMs INTEGER NOT NULL)")
@@ -390,7 +390,7 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_learner_observations_closedAtMs ON manual_learner_observations(closedAtMs)")
             }
         }
-        private val MIGRATION_2_3 = object : Migration(2, 3) {
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS bankroll_accounts (accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)")
             }

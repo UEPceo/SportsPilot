@@ -46,7 +46,7 @@ class ManualExecutionDatabaseMigrationTest {
             assertEquals("legacy_unknown", row?.riskGroupId)
             assertEquals("", row?.executionQuoteKey)
             assertEquals(0L, row?.quoteObservedAtMs)
-            assertEquals(null, migrated.dao().executionCurrentQuote("missing"))
+            assertEquals(true, migrated.dao().executionCurrentQuote("missing") == null)
         } finally {
             migrated.close()
             context.deleteDatabase(name)

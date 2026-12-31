@@ -116,6 +116,38 @@ data class BankrollAccountRecord(
 
 @Dao
 interface ManualExecutionDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun importTrackedBetRow(record: TrackedBetRecord): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun importTrackedLegRows(records: List<TrackedBetLegRecord>)
+    @Query("SELECT * FROM tracked_bets WHERE betId = :betId LIMIT 1")
+    suspend fun trackedBet(betId: String): TrackedBetRecord?
+    @Transaction
+    suspend fun importLegacyTrackedBet(bet: TrackedBetRecord, legs: List<TrackedBetLegRecord>): Boolean {
+        if (bet.betId.isBlank() || legs.isEmpty() || legs.any { it.betId != bet.betId }) return false
+        if (trackedBet(bet.betId) != null) return false
+        importTrackedBetRow(bet)
+        importTrackedLegRows(legs)
+        insertLedgerEntry(ManualLedgerEntryRecord(
+            entryId = "tracked:${bet.betId}:stake",
+            idempotencyKey = "tracked:${bet.betId}:stake",
+            executionId = bet.betId, kind = "tracked_bet_stake_debit",
+            amount = bet.stake, signedDelta = -bet.stake, createdAtMs = bet.createdAtMs
+        ))
+        if (bet.status != "open") {
+            val gross = bet.grossReturn ?: return false
+            val settledAt = bet.settledAtMs ?: return false
+            val source = bet.resultSourceId?.takeIf { it.isNotBlank() } ?: return false
+            insertLedgerEntry(ManualLedgerEntryRecord(
+                entryId = "tracked:${bet.betId}:return",
+                idempotencyKey = "tracked:${bet.betId}:return",
+                executionId = bet.betId, kind = "tracked_bet_settlement_return",
+                amount = gross, signedDelta = gross, createdAtMs = settledAt
+            ))
+        }
+        return true
+    }
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTrackedBet(record: TrackedBetRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)

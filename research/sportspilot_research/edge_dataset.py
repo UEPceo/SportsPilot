@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -34,7 +33,7 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{field} must be a non-empty ISO-8601 string")
+        raise TypeError(f"{field} must be a non-empty ISO-8601 string")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -46,15 +45,15 @@ def _timestamp(value: Any, field: str) -> datetime:
 
 def _probabilities(value: Any, field: str) -> tuple[float, float, float]:
     if not isinstance(value, list) or len(value) != 3:
-        raise ValueError(f"{field} must be a JSON array with three values [home, draw, away]")
+        raise TypeError(f"{field} must be a JSON array with three values [home, draw, away]")
     if any(isinstance(item, bool) or not isinstance(item, (int, float)) for item in value):
-        raise ValueError(f"{field} must contain only numeric probabilities")
+        raise TypeError(f"{field} must contain only numeric probabilities")
     return (float(value[0]), float(value[1]), float(value[2]))
 
 
 def _parse_record(record: Any) -> tuple[EdgeObservation1X2, dict[str, str]]:
     if not isinstance(record, dict):
-        raise ValueError("each JSONL record must be a JSON object")
+        raise TypeError("each JSONL record must be a JSON object")
     missing = _REQUIRED_FIELDS - record.keys()
     extra = record.keys() - _REQUIRED_FIELDS
     if missing:
@@ -64,26 +63,26 @@ def _parse_record(record: Any) -> tuple[EdgeObservation1X2, dict[str, str]]:
 
     event_id = record["event_id"]
     if not isinstance(event_id, str) or not event_id.strip():
-        raise ValueError("event_id must be a non-empty string")
+        raise TypeError("event_id must be a non-empty string")
     outcome = record["outcome"]
     if isinstance(outcome, bool) or not isinstance(outcome, int):
-        raise ValueError("outcome must be integer 0 (home), 1 (draw), or 2 (away)")
+        raise TypeError("outcome must be integer 0 (home), 1 (draw), or 2 (away)")
     source_count = record["market_source_count"]
     if isinstance(source_count, bool) or not isinstance(source_count, int):
-        raise ValueError("market_source_count must be an integer")
+        raise TypeError("market_source_count must be an integer")
     max_age = record["market_max_age_seconds"]
     if isinstance(max_age, bool) or not isinstance(max_age, (int, float)):
-        raise ValueError("market_max_age_seconds must be numeric")
+        raise TypeError("market_max_age_seconds must be numeric")
 
     segments = record["segments"]
     if not isinstance(segments, dict) or not segments:
-        raise ValueError("segments must be a non-empty object")
+        raise TypeError("segments must be a non-empty object")
     normalized_segments: dict[str, str] = {}
     for dimension, value in segments.items():
         if not isinstance(dimension, str) or not dimension.strip():
-            raise ValueError("segment dimension names must be non-empty strings")
+            raise TypeError("segment dimension names must be non-empty strings")
         if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"segment {dimension!r} must have a non-empty string value")
+            raise TypeError(f"segment {dimension!r} must have a non-empty string value")
         normalized_segments[dimension] = value
 
     observation = EdgeObservation1X2(

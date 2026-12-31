@@ -27,4 +27,3 @@ line-length = 100
 
 [tool.ruff.lint.isort]
 known-first-party = ["sportspilot_research"]
-no-lines-before = ["LOCALFOLDER"]

@@ -5,9 +5,9 @@ import json
 import os
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
-from typing import Sequence
 
 from sportspilot_research.edge_benchmark import evaluate_edge_benchmark, evaluate_edge_segments
 from sportspilot_research.edge_dataset import load_edge_dataset

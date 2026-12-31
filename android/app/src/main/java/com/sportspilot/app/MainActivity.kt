@@ -869,7 +869,8 @@ private fun TrackedBetEntryCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val db = remember { SportsPilotDatabase.get(context) }
-    val betsDb = remember { TrackedBetDatabase.get(context) }
+    val betsDb = remember { ManualExecutionDatabase.get(context).dao() }
+    val legacyBetsDb = remember { TrackedBetDatabase.get(context).dao() }
     var fixtures by remember { mutableStateOf(emptyList<Triple<String, String, String>>()) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var odds by remember { mutableStateOf("") }
@@ -880,6 +881,11 @@ private fun TrackedBetEntryCard() {
     var message by remember { mutableStateOf("Marca uno o varios partidos y registra la cuota total realmente aceptada.") }
     var saving by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            legacyBetsDb.allBets().forEach { legacy ->
+                betsDb.importLegacyTrackedBet(legacy, legacyBetsDb.legs(legacy.betId))
+            }
+        }
         fixtures = withContext(Dispatchers.IO) {
             db.dao().fixturesForSport("soccer_spain_la_liga").mapNotNull { row ->
                 val json = runCatching { org.json.JSONObject(row.rawJson) }.getOrNull() ?: return@mapNotNull null
@@ -941,10 +947,13 @@ private fun TrackedBetEntryCard() {
                             )
                         }
                         withContext(Dispatchers.IO) {
-                            betsDb.dao().createBet(
+                            val created = betsDb.createTrackedBetAtomically(
                                 TrackedBetRecord(betId, bookmaker.trim(), stakeValue, oddsValue, "open", now),
                                 legs
                             )
+                            require(created) {
+                                "Apuesta rechazada por bankroll no inicializado, saldo insuficiente, límite de riesgo del 2 % o datos inconsistentes."
+                            }
                         }
                         message = "Apuesta registrada: ${legs.size} selección(es), stake único €${"%.2f".format(stakeValue)}."
                         selected = emptySet(); stake = ""; odds = ""; legOddsText = ""
@@ -961,14 +970,20 @@ private fun TrackedBetEntryCard() {
 @Composable
 private fun TrackedBetHistoryCard() {
     val context = LocalContext.current
-    val db = remember { TrackedBetDatabase.get(context) }
+    val db = remember { ManualExecutionDatabase.get(context).dao() }
+    val legacyDb = remember { TrackedBetDatabase.get(context).dao() }
     var bets by remember { mutableStateOf(emptyList<TrackedBetRecord>()) }
     var legsByBet by remember { mutableStateOf(emptyMap<String, List<TrackedBetLegRecord>>()) }
 
     suspend fun refresh() {
-        val loaded = withContext(Dispatchers.IO) { db.dao().allBets() }
+        val loaded = withContext(Dispatchers.IO) {
+            legacyDb.allBets().forEach { legacy ->
+                db.importLegacyTrackedBet(legacy, legacyDb.legs(legacy.betId))
+            }
+            db.allTrackedBets()
+        }
         bets = loaded
-        legsByBet = withContext(Dispatchers.IO) { loaded.associate { it.betId to db.dao().legs(it.betId) } }
+        legsByBet = withContext(Dispatchers.IO) { loaded.associate { it.betId to db.trackedLegs(it.betId) } }
     }
 
     LaunchedEffect(Unit) { refresh() }
@@ -999,7 +1014,7 @@ private fun TrackedBetSettlementCard(
     onSettled: suspend () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val db = remember { TrackedBetDatabase.get(LocalContext.current) }
+    val db = remember { ManualExecutionDatabase.get(LocalContext.current).dao() }
     var outcomes by remember(bet.betId) { mutableStateOf(List(legs.size) { "" }) }
     var gross by remember(bet.betId) { mutableStateOf("") }
     var source by remember(bet.betId) { mutableStateOf("") }
@@ -1031,7 +1046,7 @@ private fun TrackedBetSettlementCard(
                     try {
                         val actualGross = gross.replace(',', '.').toDoubleOrNull() ?: error("Retorno bruto inválido.")
                         val ok = withContext(Dispatchers.IO) {
-                            db.dao().settleBetWithResults(bet.betId, outcomes, actualGross, System.currentTimeMillis(), source)
+                            db.settleTrackedBetAtomically(bet.betId, outcomes, actualGross, System.currentTimeMillis(), source)
                         }
                         status = if (ok) "Liquidación guardada con retorno bruto real." else "No se pudo liquidar: la apuesta o alguna selección ya cambió de estado."
                         if (ok) onSettled()

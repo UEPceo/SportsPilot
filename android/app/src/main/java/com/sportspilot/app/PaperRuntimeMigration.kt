@@ -20,3 +20,12 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_paper_ledger_entries_betId ON paper_ledger_entries(betId)")
     }
 }
+
+ 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE paper_decisions ADD COLUMN settledAtMs INTEGER")
+        db.execSQL("CREATE TABLE IF NOT EXISTS paper_settlements (idempotencyKey TEXT NOT NULL, decisionKey TEXT NOT NULL, outcome TEXT NOT NULL, grossReturn REAL NOT NULL, settledAtMs INTEGER NOT NULL, PRIMARY KEY(idempotencyKey))")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_paper_settlements_decisionKey ON paper_settlements(decisionKey)")
+    }
+}

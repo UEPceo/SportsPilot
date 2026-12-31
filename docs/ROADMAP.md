@@ -30,8 +30,10 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Room schema v2 y migración 1→2 para registro de modelos y predicciones.
 - [x] Idempotencia de snapshots por contenido y hora de captura; cuotas actuales con clave estable por selección.
 - [x] Persistencia de snapshots de features con payload, fuentes, timestamps as-of y digest SHA-256; predicciones vinculadas por foreign key a modelo/version, snapshot y quote key, con comprobación transaccional.
-- [ ] Ledger append-only, idempotencia durable y atomicidad stake/liquidación.
-- [ ] Reconciliación de balance, estados huérfanos y recuperación tras cierre abrupto.
+- [x] Reserva PAPER atómica con débito de stake y exposición persistente.
+- [x] Liquidación PAPER atómica para won/lost/void/push, con idempotencia, ledger de retorno y liberación de exposición.
+- [ ] Reconciliación independiente de ledger/balance, detección de huérfanos y recuperación tras cierre abrupto.
+- [ ] Tests instrumentados de migración, concurrencia, duplicados y liquidaciones con fixtures deterministas.
 
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.
@@ -61,7 +63,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Máquina de estados oportunidad → evaluación → autorización → apuesta simulada → liquidación.
 - [ ] Reserva atómica de portfolio y ledger persistente antes de aceptar apuestas simultáneas.
 - [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
-- [ ] Persistencia, notificaciones, ledger y reconciliación integrados.
+- [x] Persistencia de reserva y liquidación PAPER en Room, ledger append-only de stake/retorno y actualización transaccional de exposición.
+- [ ] Reconciliación independiente de balance/ledger y estados huérfanos; notificaciones y ciclo automático end-to-end.
 - [ ] Pruebas end-to-end deterministas con fixtures sintéticos etiquetados.
 
 ## P7 — Learner y validación cuantitativa

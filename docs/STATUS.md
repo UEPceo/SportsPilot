@@ -21,7 +21,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Python quantitative metrics | PARTIAL | Brier, log loss, calibration bins and ECE; no real-data calibration evidence |
 | Segmented learner | PARTIAL | Reconciled closed records segmented by sport, market, model and version; no persistent training pipeline |
 | Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
-| Ledger/reconciliation | PARTIAL | In-memory Rust ledger; Room provider-data persistence exists, but betting ledger, settlement and balance reconciliation remain pending |
+| Ledger/reconciliation | PARTIAL | Room now persists idempotent stake debits and won/lost/void/push settlement returns in atomic transactions; independent ledger-to-account reconciliation, orphan recovery and instrumented concurrency/migration tests remain pending |
 | Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
 | Android runtime | PARTIAL | Compose shell, WorkManager ingestion, Room model/prediction registry and JNI gateway; no complete PAPER lifecycle or foreground low-latency session |
 | Continuous PAPER | BLOCKED | No validated production sport model, durable exposure reservation or PAPER ledger; no simulated bets are created |

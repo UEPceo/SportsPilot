@@ -110,6 +110,12 @@ interface SportsPilotDao {
     suspend fun insertPaperDecision(record: PaperDecisionRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPaperLedgerEntry(record: PaperLedgerEntryRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertPaperSettlement(record: PaperSettlementRecord)
+    @Query("SELECT * FROM paper_decisions WHERE idempotencyKey = :decisionKey LIMIT 1")
+    suspend fun paperDecision(decisionKey: String): PaperDecisionRecord?
+    @Query("UPDATE paper_decisions SET status = :status, settledAtMs = :settledAtMs WHERE idempotencyKey = :decisionKey AND status = 'open' AND settledAtMs IS NULL")
+    suspend fun markPaperDecisionSettled(decisionKey: String, status: String, settledAtMs: Long): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPaperAccount(record: PaperRuntimeAccountRecord)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -125,6 +131,57 @@ interface SportsPilotDao {
         insertPaperAccountIfAbsent(account)
         insertPaperCircuitIfAbsent(circuit)
     }
+    @Transaction
+    suspend fun settlePaperDecisionAtomically(
+        decisionKey: String,
+        settlement: PaperSettlementRecord,
+        ledgerEntry: PaperLedgerEntryRecord
+    ): Boolean {
+        if (decisionKey.isBlank() || settlement.idempotencyKey != "$decisionKey:settlement" ||
+            settlement.decisionKey != decisionKey || settlement.settledAtMs <= 0L ||
+            !settlement.grossReturn.isFinite() || settlement.grossReturn < 0.0 ||
+            ledgerEntry.idempotencyKey != settlement.idempotencyKey ||
+            ledgerEntry.betId != decisionKey || ledgerEntry.kind != "settlement_return" ||
+            ledgerEntry.amount != settlement.grossReturn || ledgerEntry.createdAtMs != settlement.settledAtMs
+        ) return false
+        val decision = paperDecision(decisionKey) ?: return false
+        if (decision.status != "open" || decision.settledAtMs != null || settlement.settledAtMs <= decision.createdAtMs) return false
+        val expectedReturn = when (settlement.outcome) {
+            "won" -> decision.stake * decision.executableOdds
+            "lost" -> 0.0
+            "void", "push" -> decision.stake
+            else -> return false
+        }
+        if (!expectedReturn.isFinite() || kotlin.math.abs(settlement.grossReturn - expectedReturn) >
+            1e-8 * maxOf(1.0, kotlin.math.abs(expectedReturn))) return false
+        val account = paperAccount(decision.runtimeId) ?: return false
+        if (!account.bankrollBalance.isFinite() || !account.totalExposure.isFinite() ||
+            account.bankrollBalance < 0.0 || account.totalExposure + 1e-8 < decision.stake) return false
+        val scopes = listOf(
+            "event" to decision.eventId, "sport" to decision.sportId, "market" to decision.marketId,
+            "bookmaker" to decision.bookmakerId, "risk_group" to decision.riskGroupId
+        )
+        val currentAmounts = scopes.map { (type, id) -> paperExposure(type, id)?.amount ?: return false }
+        if (currentAmounts.any { !it.isFinite() || it + 1e-8 < decision.stake }) return false
+        val nextBalance = account.bankrollBalance + settlement.grossReturn
+        val nextTotalExposure = account.totalExposure - decision.stake
+        if (!nextBalance.isFinite() || !nextTotalExposure.isFinite() || nextTotalExposure < -1e-8) return false
+        insertPaperSettlement(settlement)
+        insertPaperLedgerEntry(ledgerEntry.copy(balanceAfter = nextBalance))
+        val changed = markPaperDecisionSettled(decisionKey, "settled_" + settlement.outcome, settlement.settledAtMs)
+        if (changed != 1) return false
+        upsertPaperAccount(account.copy(
+            bankrollBalance = nextBalance,
+            totalExposure = maxOf(0.0, nextTotalExposure),
+            updatedAtMs = settlement.settledAtMs
+        ))
+        scopes.forEachIndexed { index, (type, id) ->
+            val nextExposure = currentAmounts[index] - decision.stake
+            upsertPaperExposure(PaperExposureRecord(type, id, maxOf(0.0, nextExposure), settlement.settledAtMs))
+        }
+        return true
+    }
+
     @Transaction
     suspend fun recordPaperDecisionAtomically(decision: PaperDecisionRecord, ledgerEntry: PaperLedgerEntryRecord, limits: PaperReservationLimits): Boolean {
         if (decision.idempotencyKey.isBlank() || !decision.stake.isFinite() || decision.stake <= 0.0 ||
@@ -294,9 +351,10 @@ interface SportsPilotDao {
         PaperCircuitStateRecord::class,
         PaperExposureRecord::class,
         PaperDecisionRecord::class,
-        PaperLedgerEntryRecord::class
+        PaperLedgerEntryRecord::class,
+        PaperSettlementRecord::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class SportsPilotDatabase : RoomDatabase() {
@@ -312,7 +370,7 @@ abstract class SportsPilotDatabase : RoomDatabase() {
                     SportsPilotDatabase::class.java,
                     "sportspilot.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

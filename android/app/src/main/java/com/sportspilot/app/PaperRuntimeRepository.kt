@@ -2,6 +2,11 @@ package com.sportspilot.app
 
 import java.security.MessageDigest
 
+sealed interface PaperSettlementResult {
+    data class Settled(val decisionKey: String, val outcome: String, val grossReturn: Double) : PaperSettlementResult
+    data class Rejected(val reason: String) : PaperSettlementResult
+}
+
 sealed interface PaperReservationResult {
     data class Recorded(val idempotencyKey: String) : PaperReservationResult
     data class Rejected(val reason: String) : PaperReservationResult
@@ -62,6 +67,45 @@ class PaperRuntimeRepository(private val dao: SportsPilotDao) {
             }
         } catch (_: Exception) {
             PaperReservationResult.Rejected("paper_transaction_failed")
+        }
+    }
+
+    /**
+     * Settles a PAPER decision using a normalized, externally verified result.
+     * This method does not fetch or infer event results; callers must supply the
+     * final outcome. Partial/ambiguous results are deliberately unsupported.
+     */
+    suspend fun settle(decisionKey: String, outcome: String, nowMs: Long): PaperSettlementResult {
+        if (decisionKey.isBlank() || nowMs <= 0L) return PaperSettlementResult.Rejected("invalid_settlement_identity")
+        val decision = dao.paperDecision(decisionKey)
+            ?: return PaperSettlementResult.Rejected("paper_decision_not_found")
+        if (decision.status != "open" || decision.settledAtMs != null || nowMs <= decision.createdAtMs) {
+            return PaperSettlementResult.Rejected("paper_decision_not_open_or_invalid_time")
+        }
+        val grossReturn = when (outcome) {
+            "won" -> decision.stake * decision.executableOdds
+            "lost" -> 0.0
+            "void", "push" -> decision.stake
+            else -> return PaperSettlementResult.Rejected("unsupported_or_ambiguous_outcome")
+        }
+        if (!grossReturn.isFinite() || grossReturn < 0.0) return PaperSettlementResult.Rejected("invalid_settlement_return")
+        val settlementKey = "$decisionKey:settlement"
+        val settlement = PaperSettlementRecord(
+            idempotencyKey = settlementKey, decisionKey = decisionKey,
+            outcome = outcome, grossReturn = grossReturn, settledAtMs = nowMs
+        )
+        val ledger = PaperLedgerEntryRecord(
+            entryId = sha256("$settlementKey|ledger-entry"), idempotencyKey = settlementKey,
+            betId = decisionKey, kind = "settlement_return", amount = grossReturn, createdAtMs = nowMs
+        )
+        return try {
+            if (dao.settlePaperDecisionAtomically(decisionKey, settlement, ledger)) {
+                PaperSettlementResult.Settled(decisionKey, outcome, grossReturn)
+            } else {
+                PaperSettlementResult.Rejected("settlement_invariant_or_duplicate_failed")
+            }
+        } catch (_: Exception) {
+            PaperSettlementResult.Rejected("settlement_transaction_failed")
         }
     }
 

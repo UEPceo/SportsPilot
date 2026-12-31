@@ -43,8 +43,18 @@ data class PaperDecisionRecord(
     val quoteAgeMs: Long,
     val quoteToPreflightLatencyMs: Long,
     val status: String,
-    val createdAtMs: Long
+    val createdAtMs: Long,
+    val settledAtMs: Long? = null
 )
+@Entity(tableName = "paper_settlements", indices = [Index(value = ["decisionKey"], unique = true)])
+data class PaperSettlementRecord(
+    @PrimaryKey val idempotencyKey: String,
+    val decisionKey: String,
+    val outcome: String,
+    val grossReturn: Double,
+    val settledAtMs: Long
+)
+
 @Entity(tableName = "paper_ledger_entries", indices = [Index(value = ["idempotencyKey"], unique = true), Index(value = ["betId"])])
 data class PaperLedgerEntryRecord(
     @PrimaryKey val entryId: String,

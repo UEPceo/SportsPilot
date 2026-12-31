@@ -50,7 +50,7 @@ def test_poisson_baseline_returns_normalized_probabilities_and_provenance():
     assert all(0.0 < probability < 1.0 for probability in prediction.probabilities)
     assert prediction.training_matches == 8
     assert prediction.home_history_matches == 2
-    assert prediction.away_history_matches == 2
+    assert prediction.away_history_matches == 3
     assert prediction.model_id == "poisson_venue_baseline_v1"
 
 

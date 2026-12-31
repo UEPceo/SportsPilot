@@ -90,7 +90,7 @@ def predict_1x2_poisson_baseline(
     decision_at: datetime,
     *,
     prior_strength_matches: float = 5.0,
-    maximum_goals: int = 10,
+    maximum_goals: int = 15,
 ) -> BaselinePrediction1X2:
     """Estimate 1X2 with venue rates shrunk to league scoring priors.
 

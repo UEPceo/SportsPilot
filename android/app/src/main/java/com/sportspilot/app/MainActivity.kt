@@ -521,6 +521,7 @@ private fun FootballDataConnectionCard() {
     val database = remember { SportsPilotDatabase.get(context) }
     var token by remember { mutableStateOf(runCatching { FootballDataCredentialStore.load(context) }.getOrNull().orEmpty()) }
     var snapshot by remember { mutableStateOf<FootballDataSnapshot?>(null) }
+    var estimates by remember { mutableStateOf(emptyList<FootballDataMatchEstimate>()) }
     var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar LaLiga.") }
     var busy by remember { mutableStateOf(false) }
     val season = remember { val today = java.time.LocalDate.now(); if (today.monthValue >= 7) today.year else today.year - 1 }
@@ -544,6 +545,7 @@ private fun FootballDataConnectionCard() {
                 scope.launch {
                     busy = true
                     snapshot = null
+                    estimates = emptyList()
                     status = "Validando token y consultando LaLiga…"
                     try {
                         val result = withContext(Dispatchers.IO) {
@@ -556,10 +558,15 @@ private fun FootballDataConnectionCard() {
                                 updatedAtMs = now
                             ))
                             loaded.fixtures.forEach { database.dao().upsertFixture(it) }
-                            loaded
+                            val researchEstimates = loaded.fixtures.mapNotNull { fixture ->
+                                FootballDataFeatureEngine.estimate(database.dao(), fixture.fixtureId, now)
+                            }
+                            loaded to researchEstimates
                         }
-                        snapshot = result
-                        status = "Conexión correcta · temporada ${result.season}/${result.season + 1} · datos recibidos."
+                        snapshot = result.first
+                        estimates = result.second
+                        status = "Conexión correcta · temporada ${result.first.season}/${result.first.season + 1} · " +
+                            "${result.second.size} estimaciones 1X2 calculadas con historial disponible."
                     } catch (error: Exception) {
                         status = error.message ?: "No se pudo consultar football-data.org."
                     } finally { busy = false }
@@ -569,6 +576,21 @@ private fun FootballDataConnectionCard() {
                 Text("Clasificación · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
                 data.standings.take(10).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Text("Partidos: ${data.matches} · Finalizados: ${data.finishedMatches} · Pendientes/en juego: ${data.upcomingMatches}", style = MaterialTheme.typography.bodySmall)
+                Text("Estimaciones de investigación · Poisson por rendimiento local/visitante", style = MaterialTheme.typography.titleSmall)
+                if (estimates.isEmpty()) {
+                    Text("Sin estimaciones: faltan partidos finalizados previos o historial local/visitante suficiente.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    estimates.take(12).forEach { estimate ->
+                        Text(
+                            "${estimate.homeTeamName} – ${estimate.awayTeamName}: " +
+                                "1 ${"%.1f".format(java.util.Locale.US, estimate.homeProbability * 100)} % · " +
+                                "X ${"%.1f".format(java.util.Locale.US, estimate.drawProbability * 100)} % · " +
+                                "2 ${"%.1f".format(java.util.Locale.US, estimate.awayProbability * 100)} %",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                Text("Estas probabilidades son un baseline de investigación; no generan apuestas ni sustituyen un modelo aprobado.", style = MaterialTheme.typography.bodySmall)
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
             Button(enabled = !busy, onClick = {

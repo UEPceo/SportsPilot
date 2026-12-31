@@ -56,3 +56,14 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Rust In-Play Decision Engine: bounded add-exposure recommendation, cash-out close recommendation when a valid cash-out quote exists, hold and fail-closed suspend; net costs and uncertainty are included.
 - Android Room v7: provider-neutral event-state snapshots, sequence/evidence identity, explicit `modelKind` registry separation, in-play prediction binding to approved model + exact event sequence, and idempotent persisted recommendations for open PAPER positions.
 - Current integration boundary is not yet a continuous live monitor: no verified Bwin scoreboard/event-state adapter, no approved in-play model artifact, no cash-out quote adapter, and no foreground/push session. No live execution.
+
+
+## External odds → Rust → manual lifecycle integration (31 Dec 2026)
+
+- Android The Odds API adapter now exposes typed EU bookmaker 1X2 observations; the collector can normalize multiple bookmaker sources rather than treating Pinnacle as the only possible reference.
+- Canonical matching is exact home/away orientation plus kickoff tolerance against cached Bwin fixtures. Ambiguous, unmatched and incomplete markets are excluded; three outcomes are mapped to Bwin's existing market/selection keys.
+- Reference observations are passed transiently into the existing Rust FFI contract. No The Odds API response body or parsed quote snapshot is persisted while retention rights remain unverified.
+- The evaluation coordinator is wired into PaperCycleCoordinator: reference collection/mapping → Rust strategy/value/market edge → execution preflight → circuit breaker/risk → atomic internal reservation → reconciliation.
+- At least two independent bookmaker sources are required for the exact target event and market. Reference eligibility is false by default until delay/source semantics are independently verified.
+- Python research collector emits the same Rust market-quote contract and has tests for complete three-outcome groups and fail-closed eligibility.
+- This is integration code, not an operational end-to-end feed: no approved Bwin credentials, no Odds API key/live provider response, no verified latency, no approved prediction model, and no continuous prediction worker. No real opportunity or profitability is claimed.

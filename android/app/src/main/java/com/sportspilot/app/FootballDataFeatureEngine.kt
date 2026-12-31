@@ -134,7 +134,7 @@ object FootballDataFeatureEngine {
         if (!total.isFinite() || total <= 0.0) return null
         return FootballDataMatchEstimate(
             fixtureId = targetFixtureId, asOfMs = asOfMs,
-            homeTeamId = target.homeId, awayTeamId = target.awayId,
+            homeTeamId = target.homeId, awayTeamId = target.awayId,\n            homeTeamName = target.homeName, awayTeamName = target.awayName,
             homeProbability = homeWin / total, drawProbability = draw / total,
             awayProbability = awayWin / total,
             expectedHomeGoals = expectedHome, expectedAwayGoals = expectedAway,
@@ -143,12 +143,12 @@ object FootballDataFeatureEngine {
         )
     }
 
-    private data class Target(val kickoffMs: Long, val homeId: Long, val awayId: Long)
+    private data class Target(val kickoffMs: Long, val homeId: Long, val awayId: Long, val homeName: String, val awayName: String)
 
     private fun parseTarget(raw: String): Target? = runCatching {
         val json = JSONObject(raw)
         val kickoff = java.time.Instant.parse(json.getString("utcDate")).toEpochMilli()
-        Target(kickoff, json.optLong("homeTeamId", -1L), json.optLong("awayTeamId", -1L))
+        Target(kickoff, json.optLong("homeTeamId", -1L), json.optLong("awayTeamId", -1L),\n            json.optString("homeTeam").takeIf { it.isNotBlank() } ?: "Local",\n            json.optString("awayTeam").takeIf { it.isNotBlank() } ?: "Visitante")
     }.getOrNull()
 
     private fun parseResult(raw: String): Result? = runCatching {

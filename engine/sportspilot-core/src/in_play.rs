@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
 //! In-play position management. Pure decision logic; never executes a bet or cash-out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MatchPhase {
     FirstHalf,
     HalfTime,
@@ -9,7 +11,7 @@ pub enum MatchPhase {
     Suspended,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct InPlaySnapshot {
     pub event_sequence: u64,
     pub observed_at_ms: i64,
@@ -31,12 +33,12 @@ pub struct InPlaySnapshot {
     pub feed_healthy: bool,
     pub market_open: bool,
     /// Stable digest/identifier of the event-state evidence used by the model.
-    pub state_evidence_id: &'static str,
+    pub state_evidence_id: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct OpenPosition {
-    pub position_id: &'static str,
+    pub position_id: String,
     pub original_stake: f64,
     /// Gross payout if the original selection wins, including returned stake.
     pub potential_return: f64,
@@ -46,7 +48,7 @@ pub struct OpenPosition {
     pub additional_stake_already_added: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct InPlayPolicy {
     pub max_snapshot_age_ms: i64,
     pub max_model_age_ms: i64,
@@ -61,7 +63,8 @@ pub struct InPlayPolicy {
     pub close_advantage: f64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
 pub enum InPlayAction {
     /// Keep the current position; no additional exposure.
     HoldToSettle { expected_hold_value: f64, reason: &'static str },
@@ -75,7 +78,7 @@ pub enum InPlayAction {
     AwaitVerifiedSettlement,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct InPlayDecision {
     pub position_id: String,
     pub event_sequence: u64,
@@ -222,7 +225,7 @@ mod tests {
 
     fn position() -> OpenPosition {
         OpenPosition {
-            position_id: "paper-1",
+            position_id: "paper-1".into(),
             original_stake: 10.0,
             potential_return: 22.0,
             cashout_available: true,
@@ -249,7 +252,7 @@ mod tests {
             model_age_ms: 50,
             feed_healthy: true,
             market_open: true,
-            state_evidence_id: "fixture-state-42",
+            state_evidence_id: "fixture-state-42".into(),
         }
     }
     fn policy() -> InPlayPolicy {

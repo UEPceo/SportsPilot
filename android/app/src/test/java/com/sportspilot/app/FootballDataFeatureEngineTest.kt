@@ -13,12 +13,7 @@ class FootballDataFeatureEngineTest {
         fixtureId = "football-data:$id",
         sportId = "soccer_spain_la_liga",
         lastSeenAtMs = seen,
-        rawJson = org.json.JSONObject()
-            .put("provider", "football-data.org").put("competition", "PD")
-            .put("utcDate", date).put("status", status)
-            .put("homeTeamId", home).put("awayTeamId", away)
-            .put("homeGoals", hg ?: org.json.JSONObject.NULL)
-            .put("awayGoals", ag ?: org.json.JSONObject.NULL).toString()
+        rawJson = """{"provider":"football-data.org","competition":"PD","utcDate":"$date","status":"$status","homeTeamId":$home,"awayTeamId":$away,"homeGoals":${hg?.toString() ?: "null"},"awayGoals":${ag?.toString() ?: "null"}}"""
     )
 
     @Test fun estimatesProbabilitiesFromOnlyPriorFinishedMatches() {

@@ -246,6 +246,8 @@ class SQLiteObservationStore:
         observation.validate()
         if observation.source == "bwin" and not self.bwin_storage_permission:
             raise PermissionError("Bwin raw storage is disabled pending express written permission")
+        if observation.source != "bwin" and not self.odds_api_storage_permission:
+            raise PermissionError("Odds API raw storage is disabled until retention terms are verified")
         observation_id = hashlib.sha256(
             b"|".join(
                 (
@@ -296,6 +298,24 @@ class SQLiteObservationStore:
         )
         self.connection.commit()
         return cursor.rowcount == 1
+
+    def record_api_usage(
+        self, *, usage_id: str, provider: str, endpoint: str,
+        request_at: datetime, credits_used: int | None,
+        credits_remaining: int | None, http_status: int, latency_ms: int,
+    ) -> None:
+        if not usage_id or not provider or not endpoint or latency_ms < 0:
+            raise ValueError("invalid API usage evidence")
+        if credits_used is not None and credits_used < 0:
+            raise ValueError("credits_used cannot be negative")
+        if credits_remaining is not None and credits_remaining < 0:
+            raise ValueError("credits_remaining cannot be negative")
+        self.connection.execute(
+            """INSERT OR IGNORE INTO api_usage VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (usage_id, provider, endpoint, parse_utc(request_at).isoformat(),
+             credits_used, credits_remaining, http_status, latency_ms),
+        )
+        self.connection.commit()
 
     def close(self) -> None:
         self.connection.close()
@@ -407,36 +427,107 @@ def cluster_bootstrap_mean(
 
 
 class OddsApiClient:
-    """Read-only The Odds API v4 client. API key is sent only in a header."""
+    """Read-only The Odds API v4 client with a fail-closed monthly quota guard."""
 
     BASE_URL = "https://api.the-odds-api.com/v4"
 
-    def __init__(self, api_key: str, timeout_seconds: float = 15.0) -> None:
+    def __init__(
+        self, api_key: str, timeout_seconds: float = 15.0,
+        reserve_credits: int = 50, max_response_bytes: int = 8_000_000,
+    ) -> None:
         if not api_key.strip():
             raise ValueError("The Odds API key is required")
+        if timeout_seconds <= 0 or reserve_credits < 0 or max_response_bytes <= 0:
+            raise ValueError("invalid Odds API client limits")
         self._api_key = api_key
         self.timeout_seconds = timeout_seconds
+        self.reserve_credits = reserve_credits
+        self.max_response_bytes = max_response_bytes
+        self._remaining_credits: int | None = None
 
-    def soccer_odds(self, league: str) -> tuple[Mapping[str, Any], bytes, Mapping[str, str], int]:
-        query = urlencode({
-            "bookmakers": "pinnacle",
-            "markets": "h2h",
-            "oddsFormat": "decimal",
-            "dateFormat": "iso",
-        })
-        url = f"{self.BASE_URL}/sports/{league}/odds?{query}"
-        request = Request(url, headers={"x-api-key": self._api_key, "Accept": "application/json"}, method="GET")
+    @staticmethod
+    def _integer_header(headers: Mapping[str, str], name: str) -> int | None:
+        raw = headers.get(name)
+        try:
+            value = int(raw) if raw is not None else None
+        except (TypeError, ValueError):
+            return None
+        return value if value is not None and value >= 0 else None
+
+    def _get(
+        self, path: str, query: Mapping[str, str], *, quota_cost: int,
+    ) -> tuple[Any, bytes, Mapping[str, str], int]:
+        if quota_cost > 0:
+            if self._remaining_credits is None:
+                raise RuntimeError("refresh free quota status before requesting odds")
+            if self._remaining_credits - quota_cost < self.reserve_credits:
+                raise RuntimeError("monthly free-credit reserve reached; odds request blocked")
+        url = f"{self.BASE_URL}{path}?{urlencode(query)}"
+        request = Request(
+            url,
+            headers={"x-api-key": self._api_key, "Accept": "application/json"},
+            method="GET",
+        )
         try:
             with urlopen(request, timeout=self.timeout_seconds) as response:
-                raw = response.read()
+                raw = response.read(self.max_response_bytes + 1)
                 headers = {key.lower(): value for key, value in response.headers.items()}
+                if len(raw) > self.max_response_bytes:
+                    raise RuntimeError("The Odds API response exceeded the configured size limit")
                 payload = json.loads(raw)
+                remaining = self._integer_header(headers, "x-requests-remaining")
+                if remaining is not None:
+                    self._remaining_credits = remaining
+                elif quota_cost > 0:
+                    self._remaining_credits = None
                 return payload, raw, headers, response.status
         except HTTPError as error:
+            if error.code in (401, 403):
+                self._remaining_credits = None
+                raise RuntimeError(f"The Odds API authorization failed (HTTP {error.code})") from None
+            if error.code == 429:
+                self._remaining_credits = 0
+                raise RuntimeError("The Odds API rate or usage limit was reached (HTTP 429)") from None
             raise RuntimeError(f"The Odds API HTTP {error.code}") from None
         except (URLError, TimeoutError, OSError, json.JSONDecodeError):
-            raise RuntimeError("The Odds API request failed") from None
+            if quota_cost > 0:
+                self._remaining_credits = None
+            raise RuntimeError("The Odds API request failed; quota state must be refreshed") from None
 
+    def refresh_quota(self) -> tuple[Sequence[Mapping[str, Any]], Mapping[str, str]]:
+        """Read /sports and quota headers; provider documents this endpoint as free."""
+        payload, _, headers, _ = self._get("/sports", {}, quota_cost=0)
+        if not isinstance(payload, list):
+            raise RuntimeError("The Odds API returned an invalid sports catalogue")
+        remaining = self._integer_header(headers, "x-requests-remaining")
+        if remaining is None:
+            self._remaining_credits = None
+            raise RuntimeError("quota headers missing; odds collection remains blocked")
+        self._remaining_credits = remaining
+        return payload, headers
+
+    def soccer_odds(
+        self, league: str,
+    ) -> tuple[Sequence[Mapping[str, Any]], bytes, Mapping[str, str], int]:
+        if not league.startswith("soccer_") or not league.replace("_", "").isalnum():
+            raise ValueError("a validated soccer league key is required")
+        payload, raw, headers, status = self._get(
+            f"/sports/{league}/odds",
+            {
+                "bookmakers": "pinnacle",
+                "markets": "h2h",
+                "oddsFormat": "decimal",
+                "dateFormat": "iso",
+            },
+            quota_cost=1,
+        )
+        if not isinstance(payload, list):
+            raise RuntimeError("The Odds API returned an invalid odds payload")
+        return payload, raw, headers, status
+
+    @property
+    def remaining_credits(self) -> int | None:
+        return self._remaining_credits
 
 def daily_coverage_report(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     by_source: dict[str, int] = {}

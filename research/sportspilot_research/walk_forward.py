@@ -1,6 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -8,7 +14,7 @@ from typing import Any
 import numpy as np
 
 from .calibration import fit_multiclass_temperature_calibrator
-from .football_data import MatchResult
+from .football_data import MatchResult, _timestamp
 from .poisson_baseline import predict_1x2_poisson_baseline
 
 
@@ -129,6 +135,9 @@ def build_walk_forward_predictions(
             result_available_at = target.last_updated
         else:
             result_available_at = target.last_updated
+        if result_available_at <= decision_at:
+            missing_availability += 1
+            continue
         history: list[MatchResult] = []
         for candidate in ordered:
             if candidate.match_id == target.match_id or not candidate.finished:
@@ -226,3 +235,100 @@ def evaluate_walk_forward(
 def report_to_dict(report: WalkForwardReport) -> dict[str, Any]:
     """JSON-ready immutable report with explicit non-profitability status."""
     return asdict(report)
+
+
+def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:
+    """Load normalized provider records; last_updated is mandatory for leakage controls."""
+    required = {
+        "match_id", "utc_date", "status", "matchday", "home_team_id", "home_team",
+        "away_team_id", "away_team", "home_goals", "away_goals", "last_updated",
+    }
+    rows: list[MatchResult] = []
+    seen: set[int] = set()
+    with Path(path).open("r", encoding="utf-8") as source:
+        for line_number, raw in enumerate(source, 1):
+            if not raw.strip():
+                continue
+            try:
+                item = json.loads(raw)
+                if not isinstance(item, dict) or set(item) != required:
+                    raise ValueError("record fields do not match normalized match schema")
+                match_id = item["match_id"]
+                if isinstance(match_id, bool) or not isinstance(match_id, int) or match_id <= 0:
+                    raise ValueError("match_id must be a positive integer")
+                if match_id in seen:
+                    raise ValueError(f"duplicate match_id: {match_id}")
+                seen.add(match_id)
+                def optional_int(key: str) -> int | None:
+                    value = item[key]
+                    if value is None:
+                        return None
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        raise ValueError(f"{key} must be an integer or null")
+                    return value
+                if not isinstance(item["status"], str) or not isinstance(item["home_team"], str) or not isinstance(item["away_team"], str):
+                    raise ValueError("status and team names must be strings")
+                rows.append(MatchResult(
+                    match_id=match_id,
+                    utc_date=_timestamp(item["utc_date"], "utc_date", required=True),
+                    status=item["status"],
+                    matchday=optional_int("matchday"),
+                    home_team_id=optional_int("home_team_id"),
+                    home_team=item["home_team"],
+                    away_team_id=optional_int("away_team_id"),
+                    away_team=item["away_team"],
+                    home_goals=optional_int("home_goals"),
+                    away_goals=optional_int("away_goals"),
+                    last_updated=_timestamp(item["last_updated"], "last_updated"),
+                ))
+            except (json.JSONDecodeError, TypeError, ValueError) as exc:
+                raise ValueError(f"{path}:{line_number}: {exc}") from exc
+    if not rows:
+        raise ValueError(f"{path}: dataset contains no match records")
+    return tuple(rows)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run strict chronological Poisson calibration and holdout evaluation."
+    )
+    parser.add_argument("--input", required=True, help="Normalized football-data.org match JSONL")
+    parser.add_argument("--output", default="-", help="JSON report path or stdout")
+    parser.add_argument("--minimum-calibration-sample", type=int, default=300)
+    parser.add_argument("--minimum-test-sample", type=int, default=100)
+    parser.add_argument("--calibration-fraction", type=float, default=0.4)
+    args = parser.parse_args(argv)
+    try:
+        report = evaluate_walk_forward(
+            load_match_jsonl(args.input),
+            minimum_calibration_sample=args.minimum_calibration_sample,
+            minimum_test_sample=args.minimum_test_sample,
+            calibration_fraction=args.calibration_fraction,
+        )
+        output = json.dumps(report_to_dict(report), allow_nan=False, sort_keys=True, indent=2) + "\n"
+        if args.output == "-":
+            sys.stdout.write(output)
+        else:
+            destination = Path(args.output)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary: str | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=destination.parent,
+                    prefix=f".{destination.name}.", suffix=".tmp", delete=False,
+                ) as handle:
+                    temporary = handle.name
+                    handle.write(output)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temporary, destination)
+            finally:
+                if temporary is not None and os.path.exists(temporary):
+                    os.unlink(temporary)
+    except (OSError, ValueError) as exc:
+        parser.exit(2, f"walk-forward-report: {exc}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

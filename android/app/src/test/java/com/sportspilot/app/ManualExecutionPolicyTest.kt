@@ -107,6 +107,13 @@ class ManualExecutionPolicyTest {
         ), 1e-9)
     }
 
+    @Test fun bankrollRiskRejectsEdgeBelowTwoPercentFloor() {
+        assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.505, odds = 2.0
+        ), 1e-12)
+    }
+
     @Test fun bankrollRiskNeverExceedsAvailableBalanceOrPortfolioCapacity() {
         assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
             balance = 0.0, openStake = 200.0, eventOpenStake = 0.0,

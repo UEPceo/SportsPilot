@@ -31,6 +31,8 @@ object BankrollRiskPolicy {
         val equity = balance + openStake
         if (!equity.isFinite() || equity <= 0.0) return 0.0
         val netProfitPerUnit = (odds - 1.0) * (1.0 - commissionRate)
+        val netEv = probability * netProfitPerUnit - (1.0 - probability)
+        if (!netEv.isFinite() || netEv < 0.02) return 0.0
         val fullKelly = (probability * netProfitPerUnit - (1.0 - probability)) / netProfitPerUnit
         if (!fullKelly.isFinite() || fullKelly <= 0.0) return 0.0
         val kellyStake = equity * fullKelly * FRACTIONAL_KELLY

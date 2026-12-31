@@ -65,6 +65,25 @@ object BankrollRiskPolicy {
 }
 
 object ManualExecutionPolicy {
+    fun quoteRejection(
+        sourceId: String, fixtureId: String, marketId: String, selectionId: String,
+        expectedFixtureId: String, expectedMarketId: String, expectedSelectionId: String,
+        isOpen: Boolean, observedAtMs: Long, nowMs: Long, quoteOdds: Double,
+        minimumOdds: Double, maxAgeMs: Long = 30_000L
+    ): String? {
+        if (sourceId != "bwin") return "execution_quote_wrong_source"
+        if (fixtureId != expectedFixtureId || marketId != expectedMarketId ||
+            selectionId != expectedSelectionId) return "execution_quote_identity_mismatch"
+        if (!isOpen) return "execution_quote_market_closed"
+        if (observedAtMs <= 0L || nowMs <= 0L || observedAtMs > nowMs ||
+            nowMs - observedAtMs > maxAgeMs) return "execution_quote_stale_or_future"
+        if (!quoteOdds.isFinite() || quoteOdds <= 1.0 ||
+            !minimumOdds.isFinite() || minimumOdds <= 1.0 || quoteOdds < minimumOdds) {
+            return "execution_quote_below_minimum"
+        }
+        return null
+    }
+
     fun evaluate(
         probability: Double, referenceOdds: Double, minimumOdds: Double,
         acceptedOdds: Double, proposedStake: Double, acceptedStake: Double,
@@ -240,11 +259,12 @@ class ManualExecutionRepository(
         if (authorizedStake <= 0.0) return ManualExecutionResult.Rejected("no_positive_edge_or_risk_capacity")
         val quote = paperDao.inPlayCurrentQuote(decision.quoteKey)
             ?: return ManualExecutionResult.Rejected("execution_quote_missing")
-        if (quote.sourceId != "bwin" || quote.fixtureId != decision.eventId ||
-            quote.marketId != decision.marketId || quote.selectionId != decision.selectionId ||
-            !quote.isOpen || quote.lastSeenAtMs > nowMs || nowMs - quote.lastSeenAtMs > MAX_EXECUTION_QUOTE_AGE_MS ||
-            quote.decimalOdds < minimumAcceptableOdds
-        ) return ManualExecutionResult.Rejected("execution_quote_stale_closed_mismatched_or_below_floor")
+        val quoteRejection = ManualExecutionPolicy.quoteRejection(
+            quote.sourceId, quote.fixtureId, quote.marketId, quote.selectionId,
+            decision.eventId, decision.marketId, decision.selectionId, quote.isOpen,
+            quote.lastSeenAtMs, nowMs, quote.decimalOdds, minimumAcceptableOdds, MAX_EXECUTION_QUOTE_AGE_MS
+        )
+        if (quoteRejection != null) return ManualExecutionResult.Rejected(quoteRejection)
         val reason = ManualExecutionPolicy.evaluate(
             decision.modelProbability, decision.executableOdds, minimumAcceptableOdds,
             acceptedOdds, authorizedStake, acceptedStake, commissionRate
@@ -257,6 +277,8 @@ class ManualExecutionRepository(
             executionId = id, decisionKey = decisionKey, predictionId = decision.predictionId, bookmakerId = decision.bookmakerId,
             eventId = decision.eventId, marketId = decision.marketId, selectionId = decision.selectionId,
             sportId = decision.sportId, riskGroupId = decision.riskGroupId,
+            executionQuoteKey = quote.quoteKey, quoteObservedAtMs = quote.lastSeenAtMs,
+            quoteObservedOdds = quote.decimalOdds, quoteSourceId = quote.sourceId,
             referenceOdds = decision.executableOdds, minimumAcceptableOdds = minimumAcceptableOdds,
             acceptedOdds = acceptedOdds, proposedStake = authorizedStake, acceptedStake = acceptedStake,
             conservativeProbability = decision.modelProbability, commissionRate = commissionRate,

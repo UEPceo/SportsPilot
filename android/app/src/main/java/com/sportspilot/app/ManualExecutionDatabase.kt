@@ -15,7 +15,11 @@ import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Entity(tableName = "manual_executions", indices = [Index(value = ["decisionKey"], unique = true), Index(value = ["createdAtMs"]), Index(value = ["status"])])
+@Entity(tableName = "manual_executions", indices = [
+    Index(value = ["decisionKey"], unique = true), Index(value = ["createdAtMs"]), Index(value = ["status"]),
+    Index(value = ["sportId", "status"]), Index(value = ["marketId", "status"]),
+    Index(value = ["bookmakerId", "status"]), Index(value = ["riskGroupId", "status"])
+])
 data class ManualExecutionRecord(
     @PrimaryKey val executionId: String,
     val decisionKey: String,
@@ -42,7 +46,11 @@ data class ManualExecutionRecord(
     val netProfit: Double? = null,
     val resultSourceId: String? = null,
     @ColumnInfo(defaultValue = "''") val sportId: String = "",
-    @ColumnInfo(defaultValue = "''") val riskGroupId: String = ""
+    @ColumnInfo(defaultValue = "''") val riskGroupId: String = "",
+    @ColumnInfo(defaultValue = "''") val executionQuoteKey: String = "",
+    @ColumnInfo(defaultValue = "0") val quoteObservedAtMs: Long = 0L,
+    @ColumnInfo(defaultValue = "0.0") val quoteObservedOdds: Double = 0.0,
+    @ColumnInfo(defaultValue = "''") val quoteSourceId: String = ""
 )
 
 @Entity(tableName = "manual_execution_events", indices = [Index(value = ["executionId", "createdAtMs"])])
@@ -208,6 +216,12 @@ interface ManualExecutionDao {
         if (!equity.isFinite() || equity <= 0.0 || record.sportId.isBlank() || record.riskGroupId.isBlank() ||
             record.acceptedStake > currentBalance + 1e-8 ||
             record.acceptedStake > record.proposedStake + 1e-8 ||
+            record.executionQuoteKey.isBlank() || record.quoteSourceId != "bwin" ||
+            record.quoteObservedAtMs <= 0L || record.quoteObservedAtMs > record.createdAtMs ||
+            record.createdAtMs - record.quoteObservedAtMs > 30_000L ||
+            !record.quoteObservedOdds.isFinite() || record.quoteObservedOdds <= 1.0 ||
+            record.quoteObservedOdds < record.minimumAcceptableOdds ||
+            record.acceptedOdds < record.minimumAcceptableOdds ||
             record.acceptedStake > equity * 0.02 + 1e-8 ||
             openTotal + record.acceptedStake > equity * 0.20 + 1e-8 ||
             eventOpen + record.acceptedStake > equity * 0.05 + 1e-8 ||
@@ -292,6 +306,10 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_marketId_status ON manual_executions(marketId, status)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_bookmakerId_status ON manual_executions(bookmakerId, status)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_riskGroupId_status ON manual_executions(riskGroupId, status)")
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN executionQuoteKey TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN quoteObservedAtMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN quoteObservedOdds REAL NOT NULL DEFAULT 0.0")
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN quoteSourceId TEXT NOT NULL DEFAULT ''")
             }
         }
         @Volatile private var instance: ManualExecutionDatabase? = null

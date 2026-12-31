@@ -35,6 +35,20 @@ class ManualExecutionPolicyTest {
         assertEquals(0.045, ManualExecutionPolicy.netEv(0.55, 2.0, 0.1), 1e-12)
     }
 
+    @Test fun quotePreflightRejectsStaleClosedWrongSourceAndIdentity() {
+        fun check(source: String = "bwin", fixture: String = "f1", open: Boolean = true, seen: Long = 99_000L) =
+            ManualExecutionPolicy.quoteRejection(
+                source, fixture, "1x2", "home", "f1", "1x2", "home",
+                open, seen, 100_000L, 2.0, 1.9, 30_000L
+            )
+        assertNull(check())
+        assertEquals("execution_quote_wrong_source", check(source = "other"))
+        assertEquals("execution_quote_identity_mismatch", check(fixture = "other"))
+        assertEquals("execution_quote_market_closed", check(open = false))
+        assertEquals("execution_quote_stale_or_future", check(seen = 60_000L))
+        assertEquals("execution_quote_stale_or_future", check(seen = 100_001L))
+    }
+
     @Test fun acceptsValidExecution() {
         assertNull(ManualExecutionPolicy.evaluate(0.55, 2.0, 1.95, 2.05, 8.0, 7.5, 0.0))
     }

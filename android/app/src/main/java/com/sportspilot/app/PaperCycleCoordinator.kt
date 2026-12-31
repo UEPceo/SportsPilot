@@ -53,7 +53,8 @@ class PaperCycleCoordinator(
         riskGroupId: String,
         nowMs: Long,
         maxQuoteAgeMs: Long,
-        referenceDelayVerified: Boolean = false
+        referenceDelayVerified: Boolean = false,
+        approvedFixedOddsBookmakers: Set<String> = emptySet()
     ): OddsReferenceEvaluationResult {
         val correlation = "odds-reference-" + predictionId + "-" + nowMs
         return try {
@@ -72,7 +73,8 @@ class PaperCycleCoordinator(
                 riskGroupId = riskGroupId,
                 nowMs = nowMs,
                 maxQuoteAgeMs = maxQuoteAgeMs,
-                referenceDelayVerified = referenceDelayVerified
+                referenceDelayVerified = referenceDelayVerified,
+                approvedFixedOddsBookmakers = approvedFixedOddsBookmakers
             )
             when (val gateway = result.gateway) {
                 GatewayResult.NativeEngineUnavailable -> errors.record(

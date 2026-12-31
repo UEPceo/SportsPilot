@@ -1,6 +1,7 @@
 package com.sportspilot.app
 
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +39,9 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7301)
         PaperMaintenanceWorker.schedule(this)
         PaperMaintenanceWorker.runOnce(this)
         setContent { SportsPilotApp() }
@@ -84,6 +88,7 @@ private fun BwinConnectionCard() {
     }
     var databaseStatus by remember { mutableStateOf("Base de datos: consultando…") }
     var diagnosticsStatus by remember { mutableStateOf("Diagnóstico: consultando…") }
+    var liveMonitorStatus by remember { mutableStateOf("Monitor In-Play detenido.") }
 
     LaunchedEffect(Unit) {
         if (existing != null && approved) BwinIngestionWorker.schedulePeriodic(context)
@@ -152,6 +157,19 @@ private fun BwinConnectionCard() {
             ) {
                 if (busy) CircularProgressIndicator() else Text("Guardar y activar ingesta")
             }
+            Button(enabled = !busy && approved && accessId.isNotBlank() && token.isNotBlank(), onClick = {
+                try {
+                    BwinInPlayMonitoringService.start(context)
+                    liveMonitorStatus = "Monitor In-Play iniciado: captura de cuotas y marcadores en primer plano. La evaluación requiere un modelo In-Play aprobado."
+                } catch (error: Exception) {
+                    liveMonitorStatus = "No se pudo iniciar el monitor: " + (error.message ?: error.javaClass.simpleName)
+                }
+            }) { Text("Iniciar monitor en directo") }
+            Button(enabled = !busy, onClick = {
+                BwinInPlayMonitoringService.stop(context)
+                liveMonitorStatus = "Monitor In-Play detenido."
+            }) { Text("Detener monitor en directo") }
+            Text(liveMonitorStatus, style = MaterialTheme.typography.bodySmall)
             Button(enabled = !busy, onClick = {
                 BwinIngestionWorker.cancel(context)
                 status = "Ingesta periódica detenida. Los datos históricos se conservan."

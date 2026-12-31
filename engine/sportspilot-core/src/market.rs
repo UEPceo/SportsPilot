@@ -23,43 +23,30 @@ pub struct MarketReference {
     pub dispersion: f64,
 }
 
-pub fn aggregate_reference(quotes: &[MarketQuote], method: DevigMethod, now_ms: i64, max_age_ms: i64) -> EngineResult<MarketReference> {
-    if now_ms < 0 || max_age_ms < 0 { return Err(EngineError::InvalidStake); }
+pub fn aggregate_reference(
+    quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
+    method: DevigMethod, now_ms: i64, max_age_ms: i64,
+) -> EngineResult<MarketReference> {
+    if event_id.trim().is_empty() || market_key.trim().is_empty() || selection_key.trim().is_empty() || now_ms < 0 || max_age_ms < 0 { return Err(EngineError::InvalidStake); }
     let mut groups: std::collections::BTreeMap<String, Vec<&MarketQuote>> = std::collections::BTreeMap::new();
-    for q in quotes {
-        if q.event_id.trim().is_empty() || q.market_key.trim().is_empty() || q.selection_key.trim().is_empty() || q.source_id.trim().is_empty() {
-            return Err(EngineError::IneligibleObservation);
-        }
-        if q.observed_at_ms > now_ms || q.received_at_ms > now_ms { continue; }
-        if now_ms - q.received_at_ms > max_age_ms || !q.available { continue; }
-        if !q.decimal_odds.is_finite() || q.decimal_odds <= 1.0 || !q.commission_rate.is_finite() || !(0.0..1.0).contains(&q.commission_rate) {
-            continue;
-        }
+    for q in quotes.iter().filter(|q| q.event_id == event_id && q.market_key == market_key) {
+        if q.source_id.trim().is_empty() || q.selection_key.trim().is_empty() { return Err(EngineError::IneligibleObservation); }
+        if q.observed_at_ms > now_ms || q.received_at_ms > now_ms || now_ms - q.received_at_ms > max_age_ms || !q.available { continue; }
+        if !q.decimal_odds.is_finite() || q.decimal_odds <= 1.0 || !q.commission_rate.is_finite() || !(0.0..1.0).contains(&q.commission_rate) { continue; }
         groups.entry(q.source_id.clone()).or_default().push(q);
     }
-    let mut estimates = Vec::new();
-    let mut source_ids = Vec::new();
-    let mut newest = 0;
-    for (source, rows) in groups {
-        let first = rows[0];
-        let same_market: Vec<&MarketQuote> = rows.into_iter().filter(|q| q.event_id == first.event_id && q.market_key == first.market_key).collect();
-        let outcomes: Vec<f64> = same_market.iter().map(|q| q.decimal_odds).collect();
-        if outcomes.len() < 2 { continue; }
-        let fair = remove_vig(&outcomes, method)?;
-        if let Some(index) = same_market.iter().position(|q| q.selection_key == first.selection_key) {
-            let selected = &same_market[index];
-            let commission_adjusted = fair.probabilities[index];
-            estimates.push(commission_adjusted);
-            source_ids.push(source);
-            newest = newest.max(selected.received_at_ms);
-        }
+    let mut estimates = Vec::new(); let mut source_ids = Vec::new(); let mut newest = 0;
+    for (source, outcomes) in groups {
+        let selection_index = match outcomes.iter().position(|q| q.selection_key == selection_key) { Some(index) => index, None => continue };
+        let adjusted_odds: Vec<f64> = outcomes.iter().map(|q| if q.is_exchange { 1.0 + (q.decimal_odds - 1.0) * (1.0 - q.commission_rate) } else { q.decimal_odds }).collect();
+        let fair = remove_vig(&adjusted_odds, method)?;
+        estimates.push(fair.probabilities[selection_index]); source_ids.push(source); newest = newest.max(outcomes[selection_index].received_at_ms);
     }
     if estimates.is_empty() { return Err(EngineError::IneligibleObservation); }
     let mean = estimates.iter().sum::<f64>() / estimates.len() as f64;
     let dispersion = (estimates.iter().map(|p| (p - mean).powi(2)).sum::<f64>() / estimates.len() as f64).sqrt();
     Ok(MarketReference { fair_probability: mean, source_count: estimates.len(), source_ids, newest_received_at_ms: newest, dispersion })
 }
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClvMeasurement {
     pub entry_odds: f64,

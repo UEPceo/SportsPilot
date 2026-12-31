@@ -11,11 +11,14 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Entity(tableName = "manual_executions", indices = [Index(value = ["decisionKey"], unique = true), Index(value = ["createdAtMs"])])
+@Entity(tableName = "manual_executions", indices = [Index(value = ["decisionKey"], unique = true), Index(value = ["createdAtMs"]), Index(value = ["status"])])
 data class ManualExecutionRecord(
     @PrimaryKey val executionId: String,
     val decisionKey: String,
+    val predictionId: String,
     val bookmakerId: String,
     val eventId: String,
     val marketId: String,
@@ -48,23 +51,83 @@ data class ManualExecutionEventRecord(
     val createdAtMs: Long
 )
 
+@Entity(tableName = "manual_opportunity_dispositions", indices = [Index(value = ["decisionKey"], unique = true), Index(value = ["createdAtMs"])])
+data class ManualOpportunityDispositionRecord(
+    @PrimaryKey val dispositionId: String,
+    val decisionKey: String,
+    val bookmakerId: String,
+    val eventId: String,
+    val marketId: String,
+    val selectionId: String,
+    val referenceOdds: Double,
+    val observedOdds: Double?,
+    val proposedStake: Double,
+    val reasonCode: String,
+    val createdAtMs: Long
+)
+
+@Entity(tableName = "manual_ledger_entries", indices = [Index(value = ["idempotencyKey"], unique = true), Index(value = ["executionId", "createdAtMs"])])
+data class ManualLedgerEntryRecord(
+    @PrimaryKey val entryId: String,
+    val idempotencyKey: String,
+    val executionId: String,
+    val kind: String,
+    val amount: Double,
+    val signedDelta: Double,
+    val createdAtMs: Long
+)
+
+@Entity(tableName = "manual_learner_observations", indices = [Index(value = ["executionId"], unique = true), Index(value = ["closedAtMs"])])
+data class ManualLearnerObservationRecord(
+    @PrimaryKey val observationId: String,
+    val executionId: String,
+    val decisionKey: String,
+    val predictionId: String,
+    val eventId: String,
+    val marketId: String,
+    val selectionId: String,
+    val conservativeProbability: Double,
+    val outcome: Boolean,
+    val netProfit: Double,
+    val closedAtMs: Long,
+    val resultSourceId: String
+)
+
 @Dao
 interface ManualExecutionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertExecution(record: ManualExecutionRecord)
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEvent(record: ManualExecutionEventRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLedgerEntry(record: ManualLedgerEntryRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertDisposition(record: ManualOpportunityDispositionRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLearnerObservation(record: ManualLearnerObservationRecord)
 
     @Query("SELECT * FROM manual_executions WHERE executionId = :executionId LIMIT 1")
     suspend fun execution(executionId: String): ManualExecutionRecord?
-
     @Query("SELECT * FROM manual_executions WHERE decisionKey = :decisionKey LIMIT 1")
     suspend fun executionForDecision(decisionKey: String): ManualExecutionRecord?
-
+    @Query("SELECT * FROM manual_opportunity_dispositions WHERE decisionKey = :decisionKey LIMIT 1")
+    suspend fun dispositionForDecision(decisionKey: String): ManualOpportunityDispositionRecord?
+    @Query("SELECT * FROM manual_executions WHERE status = 'accepted' ORDER BY createdAtMs ASC")
+    suspend fun openAccepted(): List<ManualExecutionRecord>
     @Query("SELECT * FROM manual_executions ORDER BY createdAtMs DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<ManualExecutionRecord>
-
+    @Query("SELECT * FROM manual_executions ORDER BY createdAtMs ASC")
+    suspend fun allExecutions(): List<ManualExecutionRecord>
+    @Query("SELECT * FROM manual_execution_events WHERE executionId = :executionId ORDER BY createdAtMs ASC")
+    suspend fun events(executionId: String): List<ManualExecutionEventRecord>
+    @Query("SELECT * FROM manual_opportunity_dispositions ORDER BY createdAtMs DESC")
+    suspend fun allDispositions(): List<ManualOpportunityDispositionRecord>
+    @Query("SELECT * FROM manual_ledger_entries ORDER BY createdAtMs ASC, entryId ASC")
+    suspend fun allLedgerEntries(): List<ManualLedgerEntryRecord>
+    @Query("SELECT * FROM manual_learner_observations ORDER BY closedAtMs ASC")
+    suspend fun learnerObservations(): List<ManualLearnerObservationRecord>
+    @Query("SELECT COUNT(*) FROM manual_executions")
+    suspend fun acceptedCount(): Int
     @Query("UPDATE manual_executions SET status = :status, settledAtMs = :settledAtMs, outcome = :outcome, grossReturn = :grossReturn, netProfit = :netProfit, resultSourceId = :resultSourceId WHERE executionId = :executionId AND status = 'accepted' AND settledAtMs IS NULL")
     suspend fun markSettled(
         executionId: String, status: String, settledAtMs: Long, outcome: String,
@@ -72,40 +135,76 @@ interface ManualExecutionDao {
     ): Int
 
     @Transaction
-    suspend fun insertAcceptedAtomically(record: ManualExecutionRecord, event: ManualExecutionEventRecord) {
+    suspend fun insertAcceptedAtomically(
+        record: ManualExecutionRecord, event: ManualExecutionEventRecord, ledger: ManualLedgerEntryRecord
+    ) {
+        if (dispositionForDecision(record.decisionKey) != null) error("decision already disposed")
         insertExecution(record)
         insertEvent(event)
+        insertLedgerEntry(ledger)
+    }
+
+    @Transaction
+    suspend fun recordDispositionAtomically(record: ManualOpportunityDispositionRecord, event: ManualExecutionEventRecord): Boolean {
+        if (executionForDecision(record.decisionKey) != null || dispositionForDecision(record.decisionKey) != null) return false
+        insertDisposition(record)
+        insertEvent(event)
+        return true
     }
 
     @Transaction
     suspend fun settleAtomically(
-        event: ManualExecutionEventRecord, settledAtMs: Long,
+        event: ManualExecutionEventRecord, ledger: ManualLedgerEntryRecord,
+        observation: ManualLearnerObservationRecord?, settledAtMs: Long,
         outcome: String, grossReturn: Double, netProfit: Double, resultSourceId: String
     ): Boolean {
         val current = execution(event.executionId) ?: return false
-        if (current.status != "accepted" || current.settledAtMs != null) return false
-        if (markSettled(event.executionId, "settled_$outcome", settledAtMs, outcome,
+        if (current.status != "accepted" || current.settledAtMs != null ||
+            ledger.executionId != current.executionId || ledger.kind != "settlement_return" ||
+            ledger.signedDelta != grossReturn || ledger.amount != grossReturn ||
+            (observation != null && observation.executionId != current.executionId)
+        ) return false
+        if (markSettled(current.executionId, "settled_$outcome", settledAtMs, outcome,
                 grossReturn, netProfit, resultSourceId) != 1) return false
         insertEvent(event)
+        insertLedgerEntry(ledger)
+        if (observation != null) insertLearnerObservation(observation)
         return true
     }
 }
 
 @Database(
-    entities = [ManualExecutionRecord::class, ManualExecutionEventRecord::class],
-    version = 1,
+    entities = [
+        ManualExecutionRecord::class, ManualExecutionEventRecord::class,
+        ManualOpportunityDispositionRecord::class, ManualLedgerEntryRecord::class,
+        ManualLearnerObservationRecord::class
+    ],
+    version = 2,
     exportSchema = true
 )
 abstract class ManualExecutionDatabase : RoomDatabase() {
-    abstract fun dao(): ManualExecutionDao
-
+    abstract fun dao(): ManualExecutionDao()
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN predictionId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS manual_opportunity_dispositions (dispositionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, bookmakerId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL, referenceOdds REAL NOT NULL, observedOdds REAL, proposedStake REAL NOT NULL, reasonCode TEXT NOT NULL, createdAtMs INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_manual_opportunity_dispositions_decisionKey ON manual_opportunity_dispositions(decisionKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_opportunity_dispositions_createdAtMs ON manual_opportunity_dispositions(createdAtMs)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS manual_ledger_entries (entryId TEXT NOT NULL PRIMARY KEY, idempotencyKey TEXT NOT NULL, executionId TEXT NOT NULL, kind TEXT NOT NULL, amount REAL NOT NULL, signedDelta REAL NOT NULL, createdAtMs INTEGER NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_manual_ledger_entries_idempotencyKey ON manual_ledger_entries(idempotencyKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_ledger_entries_executionId_createdAtMs ON manual_ledger_entries(executionId, createdAtMs)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS manual_learner_observations (observationId TEXT NOT NULL PRIMARY KEY, executionId TEXT NOT NULL, decisionKey TEXT NOT NULL, predictionId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL, conservativeProbability REAL NOT NULL, outcome INTEGER NOT NULL, netProfit REAL NOT NULL, closedAtMs INTEGER NOT NULL, resultSourceId TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_manual_learner_observations_executionId ON manual_learner_observations(executionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_learner_observations_closedAtMs ON manual_learner_observations(closedAtMs)")
+            }
+        }
         @Volatile private var instance: ManualExecutionDatabase? = null
         fun get(context: android.content.Context): ManualExecutionDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, ManualExecutionDatabase::class.java, "sportspilot_manual_execution.db"
-                ).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
             }
     }
 }

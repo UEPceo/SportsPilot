@@ -1,10 +1,12 @@
 package com.sportspilot.app
 
 import java.security.MessageDigest
+import kotlin.math.abs
 
 sealed interface ManualExecutionResult {
     data class Accepted(val executionId: String, val netEv: Double, val slippageFraction: Double) : ManualExecutionResult
     data class Settled(val executionId: String, val netProfit: Double) : ManualExecutionResult
+    data class Disposed(val decisionKey: String, val reason: String) : ManualExecutionResult
     data class Rejected(val reason: String) : ManualExecutionResult
 }
 
@@ -21,23 +23,20 @@ object ManualExecutionPolicy {
             !proposedStake.isFinite() || proposedStake <= 0.0 ||
             !acceptedStake.isFinite() || acceptedStake <= 0.0 ||
             !commissionRate.isFinite() || commissionRate !in 0.0..1.0 ||
-            !minimumNetEv.isFinite() || minimumNetEv < 0.0 || probability <= 0.0
+            !minimumNetEv.isFinite() || minimumNetEv < 0.0 || probability <= 0.0 ||
+            commissionRate >= 1.0
         ) return "invalid_execution_input"
-        val requiredOdds = 1.0 + ((1.0 - probability) + minimumNetEv) /
-            (probability * (1.0 - commissionRate))
+        val requiredOdds = minimumOdds(probability, commissionRate, minimumNetEv)
         if (minimumOdds + 1e-9 < requiredOdds) return "minimum_price_below_edge_floor"
         if (acceptedOdds + 1e-9 < minimumOdds) return "accepted_price_below_minimum"
         if (acceptedStake > proposedStake + 1e-9) return "accepted_stake_exceeds_risk_authorization"
-        val ev = probability * (acceptedOdds - 1.0) * (1.0 - commissionRate) - (1.0 - probability)
-        if (!ev.isFinite()) return "invalid_execution_ev"
         return null
     }
 
     fun minimumOdds(probability: Double, commissionRate: Double = 0.0, minimumNetEv: Double = 0.02): Double {
         require(probability.isFinite() && probability > 0.0 && probability <= 1.0)
-        require(commissionRate.isFinite() && commissionRate in 0.0..1.0)
+        require(commissionRate.isFinite() && commissionRate >= 0.0 && commissionRate < 1.0)
         require(minimumNetEv.isFinite() && minimumNetEv >= 0.0)
-        require(commissionRate < 1.0)
         return 1.0 + ((1.0 - probability) + minimumNetEv) / (probability * (1.0 - commissionRate))
     }
 
@@ -49,6 +48,103 @@ object ManualExecutionPolicy {
         "lost" -> 0.0
         "void", "push" -> stake
         else -> null
+    }
+}
+
+data class ManualExecutionAnalytics(
+    val accepted: Int, val settled: Int, val won: Int, val lost: Int, val voided: Int,
+    val disposed: Int, val open: Int, val conversionRate: Double?, val totalStake: Double,
+    val settledStake: Double, val openStake: Double, val netProfit: Double, val roi: Double?, val averageSlippage: Double?,
+    val brierScore: Double?, val reconciled: Boolean, val reconciliationIssues: List<String>
+)
+
+object ManualExecutionAnalyticsCalculator {
+    fun calculate(
+        executions: List<ManualExecutionRecord>,
+        dispositions: List<ManualOpportunityDispositionRecord>,
+        ledger: List<ManualLedgerEntryRecord>,
+        learnerRows: List<ManualLearnerObservationRecord>
+    ): ManualExecutionAnalytics {
+        val settled = executions.filter { it.settledAtMs != null }
+        val accepted = executions.size
+        val disposed = dispositions.size
+        val settledStake = settled.sumOf { it.acceptedStake }
+        val openStake = executions.filter { it.status == "accepted" }.sumOf { it.acceptedStake }
+        val totalStake = settledStake + openStake
+        val profit = settled.sumOf { it.netProfit ?: 0.0 }
+        val ledgerDelta = ledger.sumOf { it.signedDelta }
+        val expectedDelta = profit - openStake
+        val issues = mutableListOf<String>()
+        fun close(a: Double, b: Double): Boolean =
+            a.isFinite() && b.isFinite() && abs(a - b) <= 1e-8 * maxOf(1.0, abs(a), abs(b))
+        if (ledger.any { !it.amount.isFinite() || it.amount < 0.0 || !it.signedDelta.isFinite() }) {
+            issues += "invalid_manual_ledger_entry"
+        }
+        if (ledger.map { it.idempotencyKey }.distinct().size != ledger.size) issues += "duplicate_manual_ledger_key"
+        if (ledger.any { it.kind !in setOf("stake_debit", "settlement_return") ||
+                executions.none { execution -> execution.executionId == it.executionId } }) {
+            issues += "orphan_or_unknown_manual_ledger_entry"
+        }
+        if (executions.map { it.decisionKey }.distinct().size != executions.size ||
+            dispositions.map { it.decisionKey }.distinct().size != dispositions.size ||
+            executions.any { execution -> dispositions.any { it.decisionKey == execution.decisionKey } }
+        ) issues += "duplicate_manual_decision_disposition"
+        if (executions.any { !it.acceptedStake.isFinite() || it.acceptedStake <= 0.0 ||
+                !it.conservativeProbability.isFinite() || it.conservativeProbability !in 0.0..1.0 }) {
+            issues += "invalid_manual_execution_record"
+        }
+        if (!close(ledgerDelta, expectedDelta)) issues += "manual_ledger_balance_mismatch"
+        executions.forEach { execution ->
+            val rows = ledger.filter { it.executionId == execution.executionId }
+            val stakeRows = rows.filter { it.kind == "stake_debit" }
+            val returnRows = rows.filter { it.kind == "settlement_return" }
+            if (stakeRows.size != 1 || !close(stakeRows.singleOrNull()?.amount ?: Double.NaN, execution.acceptedStake) ||
+                !close(stakeRows.singleOrNull()?.signedDelta ?: Double.NaN, -execution.acceptedStake)
+            ) issues += "manual_stake_ledger_mismatch:${execution.executionId}"
+            if (execution.status == "accepted" && (returnRows.isNotEmpty() || execution.settledAtMs != null)) {
+                issues += "open_manual_execution_has_return:${execution.executionId}"
+            }
+            if (execution.status.startsWith("settled_") &&
+                (returnRows.size != 1 ||
+                    !close(returnRows.singleOrNull()?.amount ?: Double.NaN, execution.grossReturn ?: Double.NaN) ||
+                    !close(returnRows.singleOrNull()?.signedDelta ?: Double.NaN, execution.grossReturn ?: Double.NaN) ||
+                    execution.netProfit == null || !close(execution.netProfit, (execution.grossReturn ?: Double.NaN) - execution.acceptedStake) ||
+                    execution.resultSourceId.isNullOrBlank()
+                )
+            ) issues += "settled_manual_execution_missing_return:${execution.executionId}"
+        }
+        val learnerIds = learnerRows.map { it.executionId }
+        if (learnerIds.distinct().size != learnerIds.size) issues += "duplicate_manual_learner_observation"
+        learnerRows.forEach { observation ->
+            val execution = executions.find { it.executionId == observation.executionId }
+            if (execution == null || execution.status !in setOf("settled_won", "settled_lost") ||
+                execution.outcome != (if (observation.outcome) "won" else "lost") ||
+                !close(execution.conservativeProbability, observation.conservativeProbability) ||
+                !close(execution.netProfit ?: Double.NaN, observation.netProfit) ||
+                execution.resultSourceId != observation.resultSourceId
+            ) issues += "manual_learner_observation_mismatch:${observation.executionId}"
+        }
+        executions.filter { it.outcome == "won" || it.outcome == "lost" }.forEach { execution ->
+            if (learnerRows.none { it.executionId == execution.executionId }) {
+                issues += "missing_manual_learner_observation:${execution.executionId}"
+            }
+        }
+        val brier = if (learnerRows.isEmpty()) null else learnerRows.map {
+            val actual = if (it.outcome) 1.0 else 0.0
+            (it.conservativeProbability - actual) * (it.conservativeProbability - actual)
+        }.average()
+        return ManualExecutionAnalytics(
+            accepted = accepted, settled = settled.size,
+            won = executions.count { it.outcome == "won" },
+            lost = executions.count { it.outcome == "lost" },
+            voided = executions.count { it.outcome == "void" || it.outcome == "push" },
+            disposed = disposed, open = executions.count { it.status == "accepted" },
+            conversionRate = if (accepted + disposed == 0) null else accepted.toDouble() / (accepted + disposed),
+            totalStake = totalStake, settledStake = settledStake, openStake = openStake,
+            netProfit = profit, roi = if (settledStake <= 0.0) null else profit / settledStake,
+            averageSlippage = executions.takeIf { it.isNotEmpty() }?.map { it.slippageFraction }?.average(),
+            brierScore = brier, reconciled = issues.isEmpty(), reconciliationIssues = issues.distinct()
+        )
     }
 }
 
@@ -65,56 +161,111 @@ class ManualExecutionRepository(
             ?: return ManualExecutionResult.Rejected("paper_opportunity_not_found")
         if (decision.status != "open" || decision.settledAtMs != null)
             return ManualExecutionResult.Rejected("paper_opportunity_not_open")
+        if (dao.executionForDecision(decisionKey) != null || dao.allDispositions().any { it.decisionKey == decisionKey })
+            return ManualExecutionResult.Rejected("manual_decision_already_recorded")
         val reason = ManualExecutionPolicy.evaluate(
             decision.modelProbability, decision.executableOdds, minimumAcceptableOdds,
             acceptedOdds, decision.stake, acceptedStake, commissionRate
         )
         if (reason != null) return ManualExecutionResult.Rejected(reason)
-        if (dao.executionForDecision(decisionKey) != null)
-            return ManualExecutionResult.Rejected("manual_execution_already_recorded")
         val ev = ManualExecutionPolicy.netEv(decision.modelProbability, acceptedOdds, commissionRate)
         val slippage = acceptedOdds / decision.executableOdds - 1.0
         val id = sha256("manual|$decisionKey")
         val record = ManualExecutionRecord(
-            executionId = id, decisionKey = decisionKey, bookmakerId = decision.bookmakerId,
+            executionId = id, decisionKey = decisionKey, predictionId = decision.predictionId, bookmakerId = decision.bookmakerId,
             eventId = decision.eventId, marketId = decision.marketId, selectionId = decision.selectionId,
             referenceOdds = decision.executableOdds, minimumAcceptableOdds = minimumAcceptableOdds,
             acceptedOdds = acceptedOdds, proposedStake = decision.stake, acceptedStake = acceptedStake,
             conservativeProbability = decision.modelProbability, commissionRate = commissionRate,
-            minimumNetEv = 0.02, netEvAtAcceptedPrice = ev, slippageFraction = slippage, status = "accepted", createdAtMs = nowMs
+            minimumNetEv = 0.02, netEvAtAcceptedPrice = ev, slippageFraction = slippage,
+            status = "accepted", createdAtMs = nowMs
         )
         val event = ManualExecutionEventRecord(
             eventId = sha256("$id|accepted|$nowMs"), executionId = id, eventType = "accepted",
             details = """{"acceptedOdds":$acceptedOdds,"acceptedStake":$acceptedStake,"netEv":$ev}""",
             createdAtMs = nowMs
         )
+        val ledger = ManualLedgerEntryRecord(
+            entryId = sha256("$id|stake_debit"), idempotencyKey = "$id:stake_debit",
+            executionId = id, kind = "stake_debit", amount = acceptedStake,
+            signedDelta = -acceptedStake, createdAtMs = nowMs
+        )
         return try {
-            dao.insertAcceptedAtomically(record, event)
+            dao.insertAcceptedAtomically(record, event, ledger)
             ManualExecutionResult.Accepted(id, ev, slippage)
         } catch (_: Exception) {
             ManualExecutionResult.Rejected("manual_execution_persistence_or_duplicate_failure")
         }
     }
 
+    suspend fun recordDisposition(
+        decisionKey: String, reasonCode: String, observedOdds: Double?, nowMs: Long
+    ): ManualExecutionResult {
+        val allowed = setOf("not_placed", "price_below_minimum", "price_changed", "bookmaker_rejected", "expired", "user_skipped")
+        if (decisionKey.isBlank() || reasonCode !in allowed || nowMs <= 0L ||
+            (observedOdds != null && (!observedOdds.isFinite() || observedOdds <= 1.0))
+        ) return ManualExecutionResult.Rejected("invalid_disposition")
+        val decision = paperDao.paperDecision(decisionKey)
+            ?: return ManualExecutionResult.Rejected("paper_opportunity_not_found")
+        if (decision.status != "open" || dao.executionForDecision(decisionKey) != null ||
+            dao.allDispositions().any { it.decisionKey == decisionKey }
+        ) return ManualExecutionResult.Rejected("decision_already_closed_or_recorded")
+        val id = sha256("disposition|$decisionKey")
+        val record = ManualOpportunityDispositionRecord(
+            dispositionId = id, decisionKey = decisionKey, bookmakerId = decision.bookmakerId,
+            eventId = decision.eventId, marketId = decision.marketId, selectionId = decision.selectionId,
+            referenceOdds = decision.executableOdds, observedOdds = observedOdds,
+            proposedStake = decision.stake, reasonCode = reasonCode, createdAtMs = nowMs
+        )
+        val event = ManualExecutionEventRecord(
+            eventId = sha256("$id|$nowMs"), executionId = id, eventType = "not_executed_$reasonCode",
+            details = """{"reason":"$reasonCode","observedOdds":$observedOdds}""", createdAtMs = nowMs
+        )
+        return try {
+            if (dao.recordDispositionAtomically(record, event)) ManualExecutionResult.Disposed(decisionKey, reasonCode)
+            else ManualExecutionResult.Rejected("decision_already_recorded")
+        } catch (_: Exception) {
+            ManualExecutionResult.Rejected("disposition_persistence_failed")
+        }
+    }
+
     suspend fun settle(
         executionId: String, outcome: String, resultSourceId: String, nowMs: Long
     ): ManualExecutionResult {
-        if (executionId.isBlank() || resultSourceId.isBlank() || nowMs <= 0L)
+        val normalizedOutcome = outcome.trim().lowercase()
+        val source = resultSourceId.trim()
+        if (executionId.isBlank() || source.isBlank() || source.length > 200 || nowMs <= 0L)
             return ManualExecutionResult.Rejected("invalid_manual_settlement_identity")
         val current = dao.execution(executionId)
             ?: return ManualExecutionResult.Rejected("manual_execution_not_found")
         if (current.status != "accepted" || current.settledAtMs != null || nowMs <= current.createdAtMs)
             return ManualExecutionResult.Rejected("manual_execution_not_open")
-        val gross = ManualExecutionPolicy.grossReturn(outcome, current.acceptedStake, current.acceptedOdds, current.commissionRate)
+        val gross = ManualExecutionPolicy.grossReturn(normalizedOutcome, current.acceptedStake, current.acceptedOdds, current.commissionRate)
             ?: return ManualExecutionResult.Rejected("unsupported_settlement_outcome")
         val profit = gross - current.acceptedStake
+        if (!gross.isFinite() || !profit.isFinite()) return ManualExecutionResult.Rejected("invalid_settlement_amount")
         val event = ManualExecutionEventRecord(
             eventId = sha256("$executionId|settled|$nowMs"), executionId = executionId,
-            eventType = "settled_$outcome", details = """{"grossReturn":$gross,"netProfit":$profit}""",
-            createdAtMs = nowMs
+            eventType = "settled_$normalizedOutcome",
+            details = """{"grossReturn":$gross,"netProfit":$profit,"source":"$source"}""", createdAtMs = nowMs
         )
+        val ledger = ManualLedgerEntryRecord(
+            entryId = sha256("$executionId|settlement_return"), idempotencyKey = "$executionId:settlement_return",
+            executionId = executionId, kind = "settlement_return", amount = gross,
+            signedDelta = gross, createdAtMs = nowMs
+        )
+        val observation = if (normalizedOutcome == "won" || normalizedOutcome == "lost") {
+            ManualLearnerObservationRecord(
+                observationId = sha256("$executionId|learner"), executionId = executionId,
+                decisionKey = current.decisionKey, predictionId = current.predictionId,
+                eventId = current.eventId, marketId = current.marketId, selectionId = current.selectionId,
+                conservativeProbability = current.conservativeProbability,
+                outcome = normalizedOutcome == "won", netProfit = profit,
+                closedAtMs = nowMs, resultSourceId = source
+            )
+        } else null
         return try {
-            if (dao.settleAtomically(event, nowMs, outcome, gross, profit, resultSourceId.take(96))) {
+            if (dao.settleAtomically(event, ledger, observation, nowMs, normalizedOutcome, gross, profit, source)) {
                 ManualExecutionResult.Settled(executionId, profit)
             } else ManualExecutionResult.Rejected("manual_settlement_invariant_failed")
         } catch (_: Exception) {
@@ -122,8 +273,15 @@ class ManualExecutionRepository(
         }
     }
 
+    suspend fun analytics(): ManualExecutionAnalytics =
+        ManualExecutionAnalyticsCalculator.calculate(
+            dao.allExecutions(), dao.allDispositions(), dao.allLedgerEntries(), dao.learnerObservations()
+        )
+
     suspend fun recent(limit: Int = 50): List<ManualExecutionRecord> =
         dao.recent(limit.coerceIn(1, 200))
+
+    suspend fun openAccepted(): List<ManualExecutionRecord> = dao.openAccepted()
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))

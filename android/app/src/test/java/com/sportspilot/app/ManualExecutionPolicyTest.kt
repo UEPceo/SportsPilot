@@ -39,6 +39,59 @@ class ManualExecutionPolicyTest {
         assertNull(ManualExecutionPolicy.evaluate(0.55, 2.0, 1.95, 2.05, 8.0, 7.5, 0.0))
     }
 
+    @Test fun manualAnalyticsReconcilesAcceptedSettledAndSkippedOutcomes() {
+        val accepted = ManualExecutionRecord(
+            executionId = "e1", decisionKey = "d1", predictionId = "p1",
+            bookmakerId = "book", eventId = "event", marketId = "1x2", selectionId = "home",
+            referenceOdds = 2.0, minimumAcceptableOdds = 1.85, acceptedOdds = 2.0,
+            proposedStake = 10.0, acceptedStake = 8.0, conservativeProbability = 0.55,
+            commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.10,
+            slippageFraction = 0.0, status = "settled_won", createdAtMs = 100L,
+            settledAtMs = 200L, outcome = "won", grossReturn = 16.0, netProfit = 8.0,
+            resultSourceId = "official-result"
+        )
+        val open = accepted.copy(
+            executionId = "e2", decisionKey = "d2", predictionId = "p2",
+            status = "accepted", settledAtMs = null, outcome = null,
+            grossReturn = null, netProfit = null, resultSourceId = null
+        )
+        val skipped = ManualOpportunityDispositionRecord(
+            dispositionId = "x1", decisionKey = "d3", bookmakerId = "book",
+            eventId = "event3", marketId = "1x2", selectionId = "away",
+            referenceOdds = 2.1, observedOdds = 1.8, proposedStake = 5.0,
+            reasonCode = "price_below_minimum", createdAtMs = 300L
+        )
+        val ledger = listOf(
+            ManualLedgerEntryRecord("l1", "e1:stake_debit", "e1", "stake_debit", 8.0, -8.0, 100L),
+            ManualLedgerEntryRecord("l2", "e1:settlement_return", "e1", "settlement_return", 16.0, 16.0, 200L),
+            ManualLedgerEntryRecord("l3", "e2:stake_debit", "e2", "stake_debit", 8.0, -8.0, 110L)
+        )
+        val learner = listOf(ManualLearnerObservationRecord(
+            observationId = "o1", executionId = "e1", decisionKey = "d1", predictionId = "p1",
+            eventId = "event", marketId = "1x2", selectionId = "home",
+            conservativeProbability = 0.55, outcome = true, netProfit = 8.0,
+            closedAtMs = 200L, resultSourceId = "official-result"
+        ))
+        val metrics = ManualExecutionAnalyticsCalculator.calculate(listOf(accepted, open), listOf(skipped), ledger, learner)
+        assertEquals(2, metrics.accepted)
+        assertEquals(1, metrics.settled)
+        assertEquals(1, metrics.open)
+        assertEquals(1, metrics.disposed)
+        assertEquals(2.0 / 3.0, metrics.conversionRate!!, 1e-12)
+        assertEquals(8.0, metrics.netProfit, 1e-12)
+        assertEquals(0.5, metrics.roi!!, 1e-12)
+        assertEquals(0.2025, metrics.brierScore!!, 1e-12)
+        assertEquals(true, metrics.reconciled)
+    }
+
+    @Test fun manualAnalyticsDetectsLedgerMismatch() {
+        val metrics = ManualExecutionAnalyticsCalculator.calculate(emptyList(), emptyList(), listOf(
+            ManualLedgerEntryRecord("l1", "duplicate", "e1", "stake_debit", 5.0, -5.0, 100L),
+            ManualLedgerEntryRecord("l2", "duplicate", "e1", "stake_debit", 5.0, -5.0, 101L)
+        ), emptyList())
+        assertEquals(false, metrics.reconciled)
+    }
+
     @Test fun settlementReturnsAreCorrect() {
         assertEquals(20.5, ManualExecutionPolicy.grossReturn("won", 10.0, 2.05)!!, 1e-12)
         assertEquals(0.0, ManualExecutionPolicy.grossReturn("lost", 10.0, 2.05)!!, 1e-12)

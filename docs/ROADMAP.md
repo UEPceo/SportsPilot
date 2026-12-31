@@ -95,10 +95,15 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Registro separado de apuestas realmente aceptadas por el usuario, vinculado a una decisión PAPER abierta.
 - [x] Gate de cuota mínima y stake máximo autorizado; EV recalculado con cuota aceptada y comisión explícita.
 - [x] Persistencia independiente de PAPER, idempotencia por decisión y eventos de auditoría append-only.
-- [x] Registro de liquidación manual con resultado y fuente verificable; no altera el ledger ni bankroll PAPER.
-- [ ] Pruebas instrumentadas de persistencia, duplicados, reinicio y migración de la base de ejecución manual.
-- [ ] Conectar resultados manuales reconciliados al pipeline Learner sin mezclar cohortes PAPER y reales.
-- [ ] Añadir notificaciones de caducidad y captura de ejecución con timestamps fiables.
+- [x] Registro de liquidación manual con resultado y referencia de fuente aportada por el usuario; no altera el ledger ni bankroll PAPER.
+- [x] Ledger manual append-only con débito de stake y retorno de liquidación, transacciones Room atómicas y reconciliación de cash-flow.
+- [x] Registro idempotente de oportunidades no ejecutadas con motivo y cuota observada opcional.
+- [x] Liquidación manual won/lost/void/push y learner observations persistidas para resultados binarios; cohortes aisladas de PAPER.
+- [x] Métricas de conversión registrada, slippage, stake abierto/liquidado, P/L neto, ROI realizado y Brier.
+- [x] Migración Room 1→2 para ledger, disposiciones y observaciones de aprendizaje.
+- [ ] Pruebas instrumentadas de Room real, reinicio de proceso y migración desde una instalación anterior.
+- [ ] Sincronización de resultados manuales con Research y validación walk-forward/OOS; no hay promoción automática del modelo.
+- [ ] Captura de timestamps de ejecución más precisos y recordatorios de liquidación.
 
 ## P9 — Validación competitiva y LIVE readiness
 - [x] Contrato preflight de ejecución con re-quote conceptual, deterioro de precio, edad y presupuesto de latencia; [ ] backtesting reproducible con costes, límites y cuotas realmente disponibles.

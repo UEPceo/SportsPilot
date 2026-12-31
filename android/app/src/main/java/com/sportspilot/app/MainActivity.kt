@@ -68,6 +68,7 @@ private fun SportsPilotApp() {
                 }
                 BwinConnectionCard()
                 ManualExecutionCard()
+                ManualExecutionLifecycleCard()
             }
         }
     }
@@ -211,6 +212,8 @@ private fun ManualExecutionCard() {
     var acceptedOdds by remember { mutableStateOf("") }
     var acceptedStake by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Selecciona una oportunidad PAPER abierta y registra el precio realmente aceptado.") }
+    var dispositionReason by remember { mutableStateOf("user_skipped") }
+    var observedDispositionOdds by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<ManualExecutionRecord>()) }
     var busy by remember { mutableStateOf(false) }
 
@@ -230,6 +233,16 @@ private fun ManualExecutionCard() {
             Text(
                 "SportsPilot no realiza la apuesta. Primero ejecútala en la casa por tu cuenta y después registra aquí la cuota y el importe que la casa haya aceptado. Este registro no modifica el bankroll PAPER.",
                 style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = dispositionReason, onValueChange = { dispositionReason = it.trim().lowercase() },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Motivo si no se ejecuta: user_skipped / expired / price_changed / price_below_minimum / bookmaker_rejected / not_placed") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = observedDispositionOdds, onValueChange = { observedDispositionOdds = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Cuota observada al descartar (opcional)") }, singleLine = true
             )
             if (decisions.isEmpty()) {
                 Text("No hay decisiones PAPER abiertas disponibles.", style = MaterialTheme.typography.bodySmall)
@@ -253,6 +266,29 @@ private fun ManualExecutionCard() {
                             acceptedStake = "%.2f".format(java.util.Locale.US, decision.stake)
                             status = "Oportunidad seleccionada. Introduce el mínimo aprobado y los valores realmente aceptados."
                         }) { Text("Seleccionar") }
+                        Button(onClick = {
+                            scope.launch {
+                                busy = true
+                                val result = withContext(Dispatchers.IO) {
+                                    ManualExecutionRepository(paperDb.dao(), manualDb.dao()).recordDisposition(
+                                        decision.idempotencyKey, dispositionReason,
+                                        observedDispositionOdds.takeIf { it.isNotBlank() }?.replace(',', '.')?.toDoubleOrNull(),
+                                        System.currentTimeMillis()
+                                    )
+                                }
+                                status = when (result) {
+                                    is ManualExecutionResult.Disposed -> "Oportunidad registrada como no ejecutada."
+                                    is ManualExecutionResult.Rejected -> "No se pudo registrar: ${result.reason}"
+                                    else -> "Estado inesperado."
+                                }
+                                busy = false
+                            }
+                        }, enabled = !busy && dispositionReason in setOf(
+                            "not_placed", "price_below_minimum", "price_changed",
+                            "bookmaker_rejected", "expired", "user_skipped"
+                        ) && (observedDispositionOdds.isBlank() ||
+                            (observedDispositionOdds.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it > 1.0 } == true))
+                        ) { Text("No ejecutada") }
                     }
                 }
             }
@@ -309,6 +345,113 @@ private fun ManualExecutionCard() {
                     )
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ManualExecutionLifecycleCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val paperDb = remember { SportsPilotDatabase.get(context) }
+    val manualDb = remember { ManualExecutionDatabase.get(context) }
+    var openExecutions by remember { mutableStateOf(emptyList<ManualExecutionRecord>()) }
+    var analytics by remember { mutableStateOf<ManualExecutionAnalytics?>(null) }
+    var selectedExecutionId by remember { mutableStateOf("") }
+    var outcome by remember { mutableStateOf("won") }
+    var resultSource by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Las apuestas aceptadas permanecen abiertas hasta registrar su liquidación.") }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun refresh() {
+        val repository = ManualExecutionRepository(paperDb.dao(), manualDb.dao())
+        openExecutions = withContext(Dispatchers.IO) { repository.openAccepted() }
+        analytics = withContext(Dispatchers.IO) { repository.analytics() }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            refresh()
+            delay(5_000)
+        }
+    }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Liquidación, reconciliación y aprendizaje", style = MaterialTheme.typography.titleMedium)
+            analytics?.let { a ->
+                Text("Ejecuciones aceptadas: ${a.accepted} · liquidadas: ${a.settled} · abiertas: ${a.open}")
+                Text("Ganadas: ${a.won} · perdidas: ${a.lost} · anuladas/devueltas: ${a.voided} · no ejecutadas: ${a.disposed}")
+                Text("Conversión: ${a.conversionRate?.let { "%.1f".format(java.util.Locale.US, it * 100) + "%" } ?: "n/d"}")
+                Text("Stake: ${"%.2f".format(java.util.Locale.US, a.totalStake)} total · ${"%.2f".format(java.util.Locale.US, a.settledStake)} liquidado · ${"%.2f".format(java.util.Locale.US, a.openStake)} abierto")
+                Text("P/L neto: ${"%.2f".format(java.util.Locale.US, a.netProfit)}")
+                Text("ROI: ${a.roi?.let { "%.2f".format(java.util.Locale.US, it * 100) + "%" } ?: "n/d"} · Slippage medio: ${a.averageSlippage?.let { "%.2f".format(java.util.Locale.US, it * 100) + "%" } ?: "n/d"}")
+                Text("Brier (solo ganadas/perdidas): ${a.brierScore?.let { "%.4f".format(java.util.Locale.US, it) } ?: "n/d"}")
+                Text(
+                    if (a.reconciled) "Ledger manual: reconciliado."
+                    else "ALERTA: ledger manual inconsistente: ${a.reconciliationIssues.joinToString()}",
+                    color = if (a.reconciled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+            }
+            if (openExecutions.isEmpty()) {
+                Text("No hay apuestas manuales pendientes de liquidación.")
+            } else {
+                Text("Apuestas pendientes de liquidación", style = MaterialTheme.typography.titleSmall)
+                openExecutions.forEach { execution ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${execution.eventId} · ${execution.selectionId}")
+                            Text(
+                                "Cuota ${"%.3f".format(java.util.Locale.US, execution.acceptedOdds)} · Stake ${"%.2f".format(java.util.Locale.US, execution.acceptedStake)}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Button(onClick = {
+                            selectedExecutionId = execution.executionId
+                            outcome = "won"
+                            resultSource = ""
+                        }) { Text("Liquidar") }
+                    }
+                }
+            }
+            if (selectedExecutionId.isNotBlank()) {
+                Text("Liquidación: ${selectedExecutionId.take(16)}", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = outcome, onValueChange = { outcome = it.trim().lowercase() },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Resultado: won / lost / void / push") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = resultSource, onValueChange = { resultSource = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Identificador de fuente del resultado") }, singleLine = true
+                )
+                Text("Introduce una referencia que permita auditar el resultado. SportsPilot no verifica automáticamente esa fuente.")
+                Button(
+                    enabled = !busy && resultSource.isNotBlank() &&
+                        outcome in setOf("won", "lost", "void", "push"),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val result = withContext(Dispatchers.IO) {
+                                ManualExecutionRepository(paperDb.dao(), manualDb.dao()).settle(
+                                    selectedExecutionId, outcome, resultSource, System.currentTimeMillis()
+                                )
+                            }
+                            status = when (result) {
+                                is ManualExecutionResult.Settled -> "Liquidación guardada. P/L neto: ${"%.2f".format(java.util.Locale.US, result.netProfit)}."
+                                is ManualExecutionResult.Rejected -> "Liquidación rechazada: ${result.reason}"
+                                else -> "Estado inesperado."
+                            }
+                            if (result is ManualExecutionResult.Settled) selectedExecutionId = ""
+                            refresh()
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "Guardando…" else "Registrar liquidación") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

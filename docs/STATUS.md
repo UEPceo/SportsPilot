@@ -80,3 +80,10 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Eligible independent-source fair probabilities are aggregated by median rather than arithmetic mean, reducing sensitivity to one anomalous source.
 - Population standard deviation remains exposed as a disagreement/dispersion gate; median consensus does not override the dispersion rejection.
 - Regression coverage includes a deliberately extreme third source and verifies that the consensus follows the median.
+
+
+## Multiclass probability calibration (31 Dec 2026)
+- Added deterministic temperature scaling for mutually exclusive outcome vectors, including 1X2 probabilities.
+- The fitted scalar temperature preserves the probability simplex and avoids independently calibrated class probabilities that do not sum to one.
+- Calibration fitting enforces a pre-decision temporal cutoff, minimum sample size, all-class coverage, finite positive probabilities and normalized rows.
+- This is a research primitive only; no calibrated production model is registered or approved, and no recommendation cycle is activated by this change.

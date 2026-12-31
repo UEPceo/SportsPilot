@@ -17,3 +17,7 @@ Start with interpretable per-sport/per-market baselines. Add feature-based model
 
 ## Current implementation boundary
 The Rust core includes a deterministic candidate evaluator and ranking primitive: model eligibility, identity, quote freshness, uncertainty-adjusted probability and minimum net EV. Sport-specific predictive models, live feeds, bookmaker execution, staking, persistence and validated profitability are not implemented. Risk Engine remains a separate mandatory gate.
+
+
+## Multiclass calibration
+For mutually exclusive markets such as football 1X2, calibrate the complete probability vector rather than fitting independent one-vs-rest probabilities and leaving the vector unnormalized. Temperature scaling applies one fitted scalar to log probabilities and renormalizes with softmax. Fit only on observations strictly before the decision cutoff, require all classes and a sufficient sample, and evaluate calibration on a later untouched chronological window. A calibration utility is not evidence that a production model is approved; model registry gates and OOS validation remain mandatory.

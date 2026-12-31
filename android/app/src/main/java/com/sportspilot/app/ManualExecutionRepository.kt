@@ -257,8 +257,11 @@ class ManualExecutionRepository(
             dailyLoss, weeklyLoss, consecutiveLosses
         )
         if (authorizedStake <= 0.0) return ManualExecutionResult.Rejected("no_positive_edge_or_risk_capacity")
-        val quote = paperDao.inPlayCurrentQuote(decision.quoteKey)
+        val quote = dao.executionCurrentQuote(decision.quoteKey)
             ?: return ManualExecutionResult.Rejected("execution_quote_missing")
+        if (quote.decimalOdds != decision.executableOdds || quote.lastSeenAtMs > decision.createdAtMs) {
+            return ManualExecutionResult.Rejected("execution_quote_changed_since_decision")
+        }
         val quoteRejection = ManualExecutionPolicy.quoteRejection(
             quote.sourceId, quote.fixtureId, quote.marketId, quote.selectionId,
             decision.eventId, decision.marketId, decision.selectionId, quote.isOpen,

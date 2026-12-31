@@ -91,6 +91,7 @@ class BwinInPlayMonitoringService : Service() {
                         fixtureCursors[sportId] = fixtureNext
                         val receivedAt = System.currentTimeMillis()
                         val normalized = BwinPageNormalizer.normalize(sportId, fixtures.items, receivedAt)
+                        ExecutionQuoteMirror.persist(this@BwinInPlayMonitoringService, normalized.quotes)
                         dao.persistPage(
                             sport = SportRecord(sportId, sportName, receivedAt),
                             fixtures = normalized.fixtures,

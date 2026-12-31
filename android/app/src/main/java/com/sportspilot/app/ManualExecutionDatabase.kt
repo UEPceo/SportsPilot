@@ -126,6 +126,14 @@ interface ManualExecutionDao {
     suspend fun insertLearnerObservation(record: ManualLearnerObservationRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBankrollAccount(record: BankrollAccountRecord)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExecutionCurrentQuote(record: CurrentQuoteRecord)
+    @Query("SELECT * FROM current_quotes WHERE quoteKey = :quoteKey LIMIT 1")
+    suspend fun executionCurrentQuote(quoteKey: String): CurrentQuoteRecord?
+    @Transaction
+    suspend fun mirrorExecutionQuotes(records: List<CurrentQuoteRecord>) {
+        records.forEach { upsertExecutionCurrentQuote(it) }
+    }
 
     @Query("SELECT * FROM bankroll_accounts WHERE accountId = 'bwin' LIMIT 1")
     suspend fun bankrollAccount(): BankrollAccountRecord?
@@ -236,6 +244,17 @@ interface ManualExecutionDao {
         if (dispositionForDecision(record.decisionKey) != null ||
             executionForDecision(record.decisionKey) != null
         ) error("decision already recorded")
+        val currentQuote = executionCurrentQuote(record.executionQuoteKey)
+            ?: error("execution_quote_not_mirrored")
+        if (!currentQuote.isOpen || currentQuote.sourceId != "bwin" ||
+            currentQuote.fixtureId != record.eventId ||
+            currentQuote.marketId != record.marketId ||
+            currentQuote.selectionId != record.selectionId ||
+            currentQuote.decimalOdds != record.quoteObservedOdds ||
+            currentQuote.lastSeenAtMs != record.quoteObservedAtMs ||
+            currentQuote.lastSeenAtMs > record.createdAtMs ||
+            record.createdAtMs - currentQuote.lastSeenAtMs > 30_000L
+        ) error("execution_quote_changed_or_stale")
 
         val account = bankrollAccount() ?: error("bankroll_not_initialized")
         val currentBalance = account.openingBalance + ledgerDelta()
@@ -349,9 +368,9 @@ interface ManualExecutionDao {
     entities = [
         ManualExecutionRecord::class, ManualExecutionEventRecord::class,
         ManualOpportunityDispositionRecord::class, ManualLedgerEntryRecord::class,
-        ManualLearnerObservationRecord::class, BankrollAccountRecord::class
+        ManualLearnerObservationRecord::class, BankrollAccountRecord::class, CurrentQuoteRecord::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ManualExecutionDatabase : RoomDatabase() {
@@ -392,12 +411,32 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE manual_executions ADD COLUMN quoteSourceId TEXT NOT NULL DEFAULT ''")
             }
         }
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS current_quotes (
+                    quoteKey TEXT NOT NULL PRIMARY KEY, fixtureId TEXT NOT NULL, marketId TEXT NOT NULL,
+                    selectionId TEXT NOT NULL, priceType TEXT NOT NULL, decimalOdds REAL NOT NULL,
+                    isOpen INTEGER NOT NULL, rawJson TEXT NOT NULL, lastSeenAtMs INTEGER NOT NULL,
+                    providerTimestampMs INTEGER, sourceId TEXT NOT NULL, referenceEligible INTEGER NOT NULL
+                )""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_current_quotes_fixtureId ON current_quotes(fixtureId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_current_quotes_selectionId ON current_quotes(selectionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_current_quotes_lastSeenAtMs ON current_quotes(lastSeenAtMs)")
+            }
+        }
         @Volatile private var instance: ManualExecutionDatabase? = null
         fun get(context: android.content.Context): ManualExecutionDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, ManualExecutionDatabase::class.java, "sportspilot_manual_execution.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
             }
+    }
+}
+
+object ExecutionQuoteMirror {
+    suspend fun persist(context: android.content.Context, quotes: List<CurrentQuoteRecord>) {
+        if (quotes.isEmpty()) return
+        ManualExecutionDatabase.get(context).dao().mirrorExecutionQuotes(quotes)
     }
 }

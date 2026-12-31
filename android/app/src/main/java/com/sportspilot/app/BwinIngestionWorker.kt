@@ -50,6 +50,7 @@ class BwinIngestionWorker(
                     val normalized = BwinPageNormalizer.normalize(sportId, page.items, receivedAt)
                     val nextCursor = page.nextUrl
                     val old = dao.syncState(sportId)
+                    ExecutionQuoteMirror.persist(applicationContext, normalized.quotes)
                     dao.persistPage(
                         sport = SportRecord(sportId, sportName, receivedAt),
                         fixtures = normalized.fixtures,

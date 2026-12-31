@@ -17,27 +17,27 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class ManualExecutionDatabaseMigrationTest {
     @Test
-    fun migratesV3ToV4AndPreservesLegacyExecution() = runBlocking {
+    fun migratesV1ToV5AndPreservesLegacyExecution() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "manual-migration-${UUID.randomUUID()}.db"
         val file = context.getDatabasePath(name)
         file.parentFile?.mkdirs()
         val raw = SQLiteDatabase.openOrCreateDatabase(file, null)
-        createV3Schema(raw)
+        createV1Schema(raw)
         raw.execSQL(
             """INSERT INTO manual_executions (
-                executionId, decisionKey, predictionId, bookmakerId, eventId, marketId, selectionId,
+                executionId, decisionKey, bookmakerId, eventId, marketId, selectionId,
                 referenceOdds, minimumAcceptableOdds, acceptedOdds, proposedStake, acceptedStake,
                 conservativeProbability, commissionRate, minimumNetEv, netEvAtAcceptedPrice,
                 slippageFraction, status, createdAtMs
-            ) VALUES ('legacy-e1','legacy-d1','legacy-p1','bwin','event-1','1x2','home',
+            ) VALUES ('legacy-e1','legacy-d1','bwin','event-1','1x2','home',
                 2.0,1.9,2.0,10.0,8.0,0.55,0.0,0.02,0.10,0.0,'accepted',1000)"""
         )
-        raw.version = 3
+        raw.version = 1
         raw.close()
 
         val migrated = Room.databaseBuilder(context, ManualExecutionDatabase::class.java, name)
-            .addMigrations(ManualExecutionDatabase.MIGRATION_3_4)
+            .addMigrations(ManualExecutionDatabase.MIGRATION_1_2, ManualExecutionDatabase.MIGRATION_2_3, ManualExecutionDatabase.MIGRATION_3_4, ManualExecutionDatabase.MIGRATION_4_5)
             .build()
         try {
             val row = migrated.dao().execution("legacy-e1")
@@ -46,6 +46,7 @@ class ManualExecutionDatabaseMigrationTest {
             assertEquals("legacy_unknown", row?.riskGroupId)
             assertEquals("", row?.executionQuoteKey)
             assertEquals(0L, row?.quoteObservedAtMs)
+            assertEquals(null, migrated.dao().executionCurrentQuote("missing"))
         } finally {
             migrated.close()
             context.deleteDatabase(name)
@@ -72,6 +73,11 @@ class ManualExecutionDatabaseMigrationTest {
                     executionQuoteKey = "quote-$id", quoteObservedAtMs = now - 1_000L,
                     quoteObservedOdds = 2.0, quoteSourceId = "bwin"
                 )
+                dao.upsertExecutionCurrentQuote(CurrentQuoteRecord(
+                    quoteKey = "quote-$id", fixtureId = event, marketId = "1x2", selectionId = "home",
+                    priceType = "decimal", decimalOdds = 2.0, isOpen = true, rawJson = "{}",
+                    lastSeenAtMs = now - 1_000L, providerTimestampMs = null
+                ))
                 val eventRecord = ManualExecutionEventRecord("event-$id", id, "accepted", "{}", now)
                 val ledger = ManualLedgerEntryRecord("ledger-$id", "ledger-key-$id", id,
                     "stake_debit", 30.0, -30.0, now)
@@ -123,6 +129,44 @@ class ManualExecutionDatabaseMigrationTest {
     }
 
     @Test
+    fun rejectsAcceptanceWhenLatestMirroredQuoteChanged() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
+        try {
+            val dao = db.dao()
+            dao.initializeBankroll(BankrollAccountRecord("bwin", 1_000.0, 1_000L, 1_000L))
+            val now = 100_000L
+            dao.upsertExecutionCurrentQuote(CurrentQuoteRecord(
+                quoteKey = "quote", fixtureId = "event", marketId = "1x2", selectionId = "home",
+                priceType = "decimal", decimalOdds = 2.1, isOpen = true, rawJson = "{}",
+                lastSeenAtMs = now - 100L, providerTimestampMs = null
+            ))
+            val record = ManualExecutionRecord(
+                executionId = "stale-execution", decisionKey = "stale-decision", predictionId = "prediction",
+                bookmakerId = "bwin", eventId = "event", marketId = "1x2", selectionId = "home",
+                referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
+                proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.6,
+                commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.2,
+                slippageFraction = 0.0, status = "accepted", createdAtMs = now,
+                sportId = "football", riskGroupId = "match-cluster",
+                executionQuoteKey = "quote", quoteObservedAtMs = now - 1_000L,
+                quoteObservedOdds = 2.0, quoteSourceId = "bwin"
+            )
+            val event = ManualExecutionEventRecord("event-accepted", "stale-execution", "accepted", "{}", now)
+            val ledger = ManualLedgerEntryRecord(
+                "ledger-stale", "stale-execution:stake_debit", "stale-execution",
+                "stake_debit", 30.0, -30.0, now
+            )
+            val rejected = runCatching { dao.insertAcceptedAtomically(record, event, ledger) }.isFailure
+            assertEquals(true, rejected)
+            assertEquals(0, dao.allExecutions().size)
+            assertEquals(0, dao.allLedgerEntries().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun rejectsSettlementReturnThatDoesNotMatchOutcome() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, ManualExecutionDatabase::class.java).build()
@@ -141,6 +185,11 @@ class ManualExecutionDatabaseMigrationTest {
                 executionQuoteKey = "quote", quoteObservedAtMs = now - 1_000L,
                 quoteObservedOdds = 2.0, quoteSourceId = "bwin"
             )
+            dao.upsertExecutionCurrentQuote(CurrentQuoteRecord(
+                quoteKey = "quote", fixtureId = "event", marketId = "1x2", selectionId = "home",
+                priceType = "decimal", decimalOdds = 2.0, isOpen = true, rawJson = "{}",
+                lastSeenAtMs = now - 1_000L, providerTimestampMs = null
+            ))
             val acceptedEvent = ManualExecutionEventRecord(
                 "event-accepted", "valid-execution", "accepted", "{}", now
             )
@@ -169,10 +218,10 @@ class ManualExecutionDatabaseMigrationTest {
         }
     }
 
-    private fun createV3Schema(db: SQLiteDatabase) {
+    private fun createV1Schema(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE manual_executions (
-            executionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, predictionId TEXT NOT NULL DEFAULT '',
-            bookmakerId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
+            executionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, bookmakerId TEXT NOT NULL,
+            eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
             referenceOdds REAL NOT NULL, minimumAcceptableOdds REAL NOT NULL, acceptedOdds REAL NOT NULL,
             proposedStake REAL NOT NULL, acceptedStake REAL NOT NULL, conservativeProbability REAL NOT NULL,
             commissionRate REAL NOT NULL, minimumNetEv REAL NOT NULL, netEvAtAcceptedPrice REAL NOT NULL,
@@ -185,27 +234,5 @@ class ManualExecutionDatabaseMigrationTest {
             eventId TEXT NOT NULL PRIMARY KEY, executionId TEXT NOT NULL, eventType TEXT NOT NULL,
             details TEXT NOT NULL, createdAtMs INTEGER NOT NULL)""")
         db.execSQL("CREATE INDEX index_manual_execution_events_executionId_createdAtMs ON manual_execution_events(executionId, createdAtMs)")
-        db.execSQL("""CREATE TABLE manual_opportunity_dispositions (
-            dispositionId TEXT NOT NULL PRIMARY KEY, decisionKey TEXT NOT NULL, bookmakerId TEXT NOT NULL,
-            eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
-            referenceOdds REAL NOT NULL, observedOdds REAL, proposedStake REAL NOT NULL,
-            reasonCode TEXT NOT NULL, createdAtMs INTEGER NOT NULL)""")
-        db.execSQL("CREATE UNIQUE INDEX index_manual_opportunity_dispositions_decisionKey ON manual_opportunity_dispositions(decisionKey)")
-        db.execSQL("CREATE INDEX index_manual_opportunity_dispositions_createdAtMs ON manual_opportunity_dispositions(createdAtMs)")
-        db.execSQL("""CREATE TABLE manual_ledger_entries (
-            entryId TEXT NOT NULL PRIMARY KEY, idempotencyKey TEXT NOT NULL, executionId TEXT NOT NULL,
-            kind TEXT NOT NULL, amount REAL NOT NULL, signedDelta REAL NOT NULL, createdAtMs INTEGER NOT NULL)""")
-        db.execSQL("CREATE UNIQUE INDEX index_manual_ledger_entries_idempotencyKey ON manual_ledger_entries(idempotencyKey)")
-        db.execSQL("CREATE INDEX index_manual_ledger_entries_executionId_createdAtMs ON manual_ledger_entries(executionId, createdAtMs)")
-        db.execSQL("""CREATE TABLE manual_learner_observations (
-            observationId TEXT NOT NULL PRIMARY KEY, executionId TEXT NOT NULL, decisionKey TEXT NOT NULL,
-            predictionId TEXT NOT NULL, eventId TEXT NOT NULL, marketId TEXT NOT NULL, selectionId TEXT NOT NULL,
-            conservativeProbability REAL NOT NULL, outcome INTEGER NOT NULL, netProfit REAL NOT NULL,
-            closedAtMs INTEGER NOT NULL, resultSourceId TEXT NOT NULL)""")
-        db.execSQL("CREATE UNIQUE INDEX index_manual_learner_observations_executionId ON manual_learner_observations(executionId)")
-        db.execSQL("CREATE INDEX index_manual_learner_observations_closedAtMs ON manual_learner_observations(closedAtMs)")
-        db.execSQL("""CREATE TABLE bankroll_accounts (
-            accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL,
-            createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)""")
     }
 }

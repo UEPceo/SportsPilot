@@ -42,7 +42,7 @@ class ReferenceOpportunityEngineTest {
     )
 
     @Test fun computesDeVigEdgeAndReferenceEv() {
-        val result = ReferenceOpportunityEngine.evaluate(estimate, event(), now)
+        val result = ReferenceOpportunityEngine.evaluate(estimate, event(), now + 86_400_000L, now)
         assertTrue(result.matched)
         assertEquals(3, result.opportunities.size)
         assertEquals(ReferenceSelection.HOME, result.opportunities.first().selection)
@@ -52,18 +52,18 @@ class ReferenceOpportunityEngineTest {
     }
 
     @Test fun rejectsStaleReferencePrices() {
-        val result = ReferenceOpportunityEngine.evaluate(estimate, event(updated = now - 120_001L), now)
+        val result = ReferenceOpportunityEngine.evaluate(estimate, event(updated = now - 120_001L), now + 86_400_000L, now)
         assertEquals("stale_reference_quote", result.reason)
     }
 
     @Test fun rejectsTeamMismatchAndIncompleteMarket() {
         assertEquals("team_identity_mismatch",
-            ReferenceOpportunityEngine.evaluate(estimate, event(home = "Atletico Madrid"), now).reason)
+            ReferenceOpportunityEngine.evaluate(estimate, event(home = "Atletico Madrid"), now + 86_400_000L, now).reason)
         assertEquals("incomplete_reference_market",
             ReferenceOpportunityEngine.evaluate(estimate, event(outcomes = listOf(
                 OddsApiReferenceOutcome("Real Madrid", 2.0),
                 OddsApiReferenceOutcome("Draw", 3.5)
-            )), now).reason)
+            )), now + 86_400_000L, now).reason)
     }
 
     @Test fun neverCallsReferencePriceExecutable() {

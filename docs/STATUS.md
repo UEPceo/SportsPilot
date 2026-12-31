@@ -87,3 +87,10 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - The fitted scalar temperature preserves the probability simplex and avoids independently calibrated class probabilities that do not sum to one.
 - Calibration fitting enforces a pre-decision temporal cutoff, minimum sample size, all-class coverage, finite positive probabilities and normalized rows.
 - This is a research primitive only; no calibrated production model is registered or approved, and no recommendation cycle is activated by this change.
+
+
+## Venue-aware 1X2 baseline (31 Dec 2026)
+- Added an interpretable independent-Poisson research baseline using home/away scoring and concession rates with shrinkage to league scoring priors.
+- Uses completed fixtures strictly before the decision timestamp; unfinished, same-time and future fixtures are excluded.
+- Requires venue-specific history for both teams and returns normalized 1X2 probabilities with training provenance.
+- Research primitive only: no fitted production model, OOS evidence, or recommendation activation is claimed.

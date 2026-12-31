@@ -21,3 +21,7 @@ The Rust core includes a deterministic candidate evaluator and ranking primitive
 
 ## Multiclass calibration
 For mutually exclusive markets such as football 1X2, calibrate the complete probability vector rather than fitting independent one-vs-rest probabilities and leaving the vector unnormalized. Temperature scaling applies one fitted scalar to log probabilities and renormalizes with softmax. Fit only on observations strictly before the decision cutoff, require all classes and a sufficient sample, and evaluate calibration on a later untouched chronological window. A calibration utility is not evidence that a production model is approved; model registry gates and OOS validation remain mandatory.
+
+
+## Interpretable football 1X2 baseline
+The research package now includes a venue-aware independent-Poisson baseline. It estimates home and away goal intensities from completed historical fixtures, shrinks venue-specific attack and concession rates toward league scoring priors, and converts the joint goal grid into normalized home/draw/away probabilities. Every fixture is evaluated strictly as-of the decision timestamp. The output retains history counts, training sample size, cutoff and model identity. This is a benchmark for later feature models, not an approved production predictor; it must be compared chronologically against no-vig market probabilities and simpler league priors before any promotion.

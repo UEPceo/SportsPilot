@@ -104,9 +104,7 @@ class InPlayEventStateRepository(private val dao: SportsPilotDao) {
             val inserted = dao.insertNextInPlayState(record)
             if (inserted == -2L) InPlayIngestResult.Rejected("out_of_order_event_state")
             else if (inserted == -1L) {
-                val existing = dao.inPlayEventState(input.eventId, input.eventSequence)
-                if (existing?.stateEvidenceId == stateId) InPlayIngestResult.Duplicate
-                else InPlayIngestResult.Rejected("conflicting_event_sequence")
+                InPlayIngestResult.Duplicate
             } else InPlayIngestResult.Stored(stateId)
         } catch (_: Exception) {
             InPlayIngestResult.Rejected("event_state_persistence_failed")
@@ -184,7 +182,7 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
                 prediction.sportId != position.sportId || prediction.marketId != position.marketId ||
                 prediction.selectionId != position.selectionId) continue
             val quote = dao.inPlayCurrentQuote(position.quoteKey) ?: continue
-            val stateAge = nowMs - state.observedAtMs
+            val stateAge = nowMs - state.receivedAtMs
             val quoteAge = nowMs - quote.lastSeenAtMs
             val modelAge = nowMs - prediction.predictedAtMs
             if (stateAge < 0L || quoteAge < 0L || modelAge < 0L) continue
@@ -205,7 +203,7 @@ class InPlayPositionManagementRepository(private val dao: SportsPilotDao) {
                 })
                 put("snapshot", JSONObject().apply {
                     put("event_sequence", state.eventSequence)
-                    put("observed_at_ms", state.observedAtMs)
+                    put("observed_at_ms", state.receivedAtMs)
                     put("now_ms", nowMs)
                     put("phase", state.phase)
                     put("minute", state.minute ?: JSONObject.NULL)

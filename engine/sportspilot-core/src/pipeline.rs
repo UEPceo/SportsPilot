@@ -186,6 +186,7 @@ mod tests {
     #[test] fn connected_pipeline_rejects_weak_market_edge() {
         let mut runtime = pipeline(); let q = quotes(); let mut c = candidate(&q);
         c.model_probability = 0.52;
+        c.minimum_market_edge = 0.05;
         assert_eq!(runtime.evaluate_and_record(c, health()).unwrap(),
             PipelineDecision::Rejected { reason: "market_edge_below_threshold" });
         assert_eq!(runtime.paper_book.len(), 0);

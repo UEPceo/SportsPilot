@@ -41,6 +41,31 @@ class PaperLedgerReconcilerTest {
         assertTrue(report.issues.contains("total_exposure_mismatch"))
     }
 
+    @Test fun acceptsMultipleStakeEntriesWithSameMillisecondTimestamp() {
+        val secondDecision = decision.copy(
+            idempotencyKey = "d2", predictionId = "p2", eventId = "e2",
+            stake = 10.0, createdAtMs = 5
+        )
+        val secondEntry = stakeEntry.copy(
+            entryId = "l2", idempotencyKey = "d2:stake", betId = "d2",
+            amount = 10.0, balanceAfter = 80.0, createdAtMs = 5
+        )
+        val aggregateExposures = listOf(
+            PaperExposureRecord("event", "e1", 10.0, 5),
+            PaperExposureRecord("event", "e2", 10.0, 5),
+            PaperExposureRecord("sport", "s1", 20.0, 5),
+            PaperExposureRecord("market", "m1", 20.0, 5),
+            PaperExposureRecord("bookmaker", "b1", 20.0, 5),
+            PaperExposureRecord("risk_group", "r1", 20.0, 5)
+        )
+        val multiAccount = account.copy(bankrollBalance = 80.0, totalExposure = 20.0)
+        val report = PaperLedgerReconciler.evaluate(
+            multiAccount, listOf(stakeEntry, secondEntry), listOf(decision, secondDecision),
+            emptyList(), aggregateExposures, 20
+        )
+        assertTrue(report.consistent)
+    }
+
     @Test fun detectsMissingStakeLedgerEntry() {
         val report = PaperLedgerReconciler.evaluate(account, emptyList(), listOf(decision), emptyList(), exposures, 20)
         assertFalse(report.consistent)

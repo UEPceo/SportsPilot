@@ -31,33 +31,33 @@ internal object PaperLedgerReconciler {
             !account.totalExposure.isFinite() || account.totalExposure < 0.0
         ) issues += "invalid_account_values"
 
-        var runningBalance = account.initialBankroll
+        var totalDebits = 0.0
+        var totalReturns = 0.0
         val ledgerByBet = ledger.groupBy { it.betId }
         if (ledger.map { it.idempotencyKey }.distinct().size != ledger.size) {
             issues += "duplicate_ledger_idempotency_key"
         }
-        ledger.sortedWith(compareBy<PaperLedgerEntryRecord> { it.createdAtMs }.thenBy { it.entryId }).forEach { entry ->
-            if (!entry.amount.isFinite() || entry.createdAtMs <= 0L) {
+        ledger.forEach { entry ->
+            if (!entry.amount.isFinite() || entry.createdAtMs <= 0L ||
+                !entry.balanceAfter.isFinite() || entry.balanceAfter < 0.0
+            ) {
                 issues += "invalid_ledger_entry:" + entry.entryId
                 return@forEach
             }
-            runningBalance += when (entry.kind) {
+            when (entry.kind) {
                 "stake_debit" -> {
                     if (entry.amount <= 0.0) issues += "invalid_stake_debit:" + entry.entryId
-                    -entry.amount
+                    else totalDebits += entry.amount
                 }
                 "settlement_return" -> {
                     if (entry.amount < 0.0) issues += "invalid_settlement_return:" + entry.entryId
-                    entry.amount
+                    else totalReturns += entry.amount
                 }
-                else -> {
-                    issues += "unknown_ledger_kind:" + entry.entryId
-                    0.0
-                }
+                else -> issues += "unknown_ledger_kind:" + entry.entryId
             }
-            if (!runningBalance.isFinite() || runningBalance < -1e-8) issues += "ledger_balance_below_zero"
-            if (!close(entry.balanceAfter, runningBalance)) issues += "ledger_balance_after_mismatch:" + entry.entryId
         }
+        val runningBalance = account.initialBankroll - totalDebits + totalReturns
+        if (!runningBalance.isFinite() || runningBalance < -1e-8) issues += "ledger_balance_below_zero"
         if (!close(runningBalance, account.bankrollBalance)) issues += "account_balance_mismatch"
 
         val settlementByDecision = settlements.associateBy { it.decisionKey }

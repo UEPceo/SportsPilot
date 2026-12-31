@@ -50,7 +50,7 @@ class PaperCycleCoordinator(
                 "paper_settlement", "settle_verified_result", "paper_settlement_rejected",
                 "warning", false, "Settlement rejected by an invariant or input gate.",
                 nowMs, "settlement-" + decisionKey + "-" + nowMs,
-                contextJson = """{"resultSourceId":"${resultSourceId.take(64)}"}"""
+                contextJson = "{}"
             )
         } else {
             reconciliation.reconcile(nowMs)

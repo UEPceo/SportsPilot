@@ -75,8 +75,8 @@ class PaperRuntimeRepository(private val dao: SportsPilotDao) {
      * This method does not fetch or infer event results; callers must supply the
      * final outcome. Partial/ambiguous results are deliberately unsupported.
      */
-    suspend fun settle(decisionKey: String, outcome: String, nowMs: Long): PaperSettlementResult {
-        if (decisionKey.isBlank() || nowMs <= 0L) return PaperSettlementResult.Rejected("invalid_settlement_identity")
+    suspend fun settle(decisionKey: String, outcome: String, nowMs: Long, resultSourceId: String): PaperSettlementResult {
+        if (decisionKey.isBlank() || nowMs <= 0L || resultSourceId.isBlank()) return PaperSettlementResult.Rejected("invalid_settlement_identity")
         val decision = dao.paperDecision(decisionKey)
             ?: return PaperSettlementResult.Rejected("paper_decision_not_found")
         if (decision.status != "open" || decision.settledAtMs != null || nowMs <= decision.createdAtMs) {
@@ -87,7 +87,8 @@ class PaperRuntimeRepository(private val dao: SportsPilotDao) {
         val settlementKey = "$decisionKey:settlement"
         val settlement = PaperSettlementRecord(
             idempotencyKey = settlementKey, decisionKey = decisionKey,
-            outcome = outcome, grossReturn = grossReturn, settledAtMs = nowMs
+            outcome = outcome, grossReturn = grossReturn, settledAtMs = nowMs,
+            resultSourceId = resultSourceId.take(96)
         )
         val ledger = PaperLedgerEntryRecord(
             entryId = sha256("$settlementKey|ledger-entry"), idempotencyKey = settlementKey,

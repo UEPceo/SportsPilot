@@ -32,7 +32,8 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Persistencia de snapshots de features con payload, fuentes, timestamps as-of y digest SHA-256; predicciones vinculadas por foreign key a modelo/version, snapshot y quote key, con comprobación transaccional.
 - [x] Reserva PAPER atómica con débito de stake y exposición persistente.
 - [x] Liquidación PAPER atómica para won/lost/void/push, con idempotencia, ledger de retorno y liberación de exposición.
-- [ ] Reconciliación independiente de ledger/balance, detección de huérfanos y recuperación tras cierre abrupto.
+- [x] Reconciliación independiente de balance, stake abierto, liquidaciones, ledger y exposición por dimensión; discrepancias críticas quedan trazadas y bloquean PAPER.
+- [ ] Recuperación controlada de estados huérfanos; no se corrigen saldos automáticamente.
 - [ ] Tests instrumentados de migración, concurrencia, duplicados y liquidaciones con fixtures deterministas.
 
 ## P4 — Ingesta y normalización deportiva
@@ -64,7 +65,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Reserva atómica de portfolio y ledger persistente antes de aceptar apuestas simultáneas.
 - [ ] Reglas de rechazo, expiración, cuotas cambiadas y eventos cancelados/void.
 - [x] Persistencia de reserva y liquidación PAPER en Room, ledger append-only de stake/retorno y actualización transaccional de exposición.
-- [ ] Reconciliación independiente de balance/ledger y estados huérfanos; notificaciones y ciclo automático end-to-end.
+- [x] Coordinador de ciclo candidato → Rust/Value/Risk → reserva → liquidación verificada → reconciliación.
+- [x] Trazabilidad persistente de errores, deduplicación por fingerprint, severidad, reintento, correlación y panel de diagnóstico.
+- [ ] Generador de predicciones y adaptador de resultados verificados; hasta entonces no se activa el worker autónomo de apuestas.
 - [ ] Pruebas end-to-end deterministas con fixtures sintéticos etiquetados.
 
 ## P7 — Learner y validación cuantitativa

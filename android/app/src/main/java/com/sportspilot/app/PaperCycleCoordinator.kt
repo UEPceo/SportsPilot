@@ -44,7 +44,7 @@ class PaperCycleCoordinator(
         decisionKey: String, outcome: String, nowMs: Long, resultSourceId: String
     ): PaperSettlementResult {
         if (resultSourceId.isBlank()) return PaperSettlementResult.Rejected("missing_result_source")
-        val result = paper.settle(decisionKey, outcome, nowMs)
+        val result = paper.settle(decisionKey, outcome, nowMs, resultSourceId)
         if (result is PaperSettlementResult.Rejected) {
             errors.record(
                 "paper_settlement", "settle_verified_result", "paper_settlement_rejected",

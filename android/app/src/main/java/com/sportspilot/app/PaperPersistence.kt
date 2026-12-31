@@ -52,7 +52,8 @@ data class PaperSettlementRecord(
     val decisionKey: String,
     val outcome: String,
     val grossReturn: Double,
-    val settledAtMs: Long
+    val settledAtMs: Long,
+    val resultSourceId: String?
 )
 
 @Entity(tableName = "paper_ledger_entries", indices = [Index(value = ["idempotencyKey"], unique = true), Index(value = ["betId"])])

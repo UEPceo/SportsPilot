@@ -38,6 +38,8 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PaperMaintenanceWorker.schedule(this)
+        PaperMaintenanceWorker.runOnce(this)
         setContent { SportsPilotApp() }
     }
 }
@@ -81,6 +83,7 @@ private fun BwinConnectionCard() {
             else "Credenciales cifradas disponibles; validación de API pendiente.")
     }
     var databaseStatus by remember { mutableStateOf("Base de datos: consultando…") }
+    var diagnosticsStatus by remember { mutableStateOf("Diagnóstico: consultando…") }
 
     LaunchedEffect(Unit) {
         if (existing != null && approved) BwinIngestionWorker.schedulePeriodic(context)
@@ -89,8 +92,13 @@ private fun BwinConnectionCard() {
                 val dao = database.dao()
                 listOf(dao.fixtureCount(), dao.quoteCount(), dao.snapshotCount(), dao.syncedSportCount())
             }
+            val unresolved = withContext(Dispatchers.IO) { database.dao().unresolvedRuntimeErrors(3) }
+            val unresolvedCount = withContext(Dispatchers.IO) { database.dao().unresolvedRuntimeErrorCount() }
             databaseStatus = "Persistencia Room: ${stats[0]} eventos · ${stats[1]} cuotas actuales · " +
                 "${stats[2]} snapshots de cambio · ${stats[3]} deportes sincronizados."
+            diagnosticsStatus = if (unresolved.isEmpty()) "Diagnóstico: sin errores abiertos."
+                else "Errores abiertos: $unresolvedCount · último: ${unresolved.first().component}/${unresolved.first().errorCode} · " +
+                    "${unresolved.first().occurrences} ocurrencias."
             delay(5_000)
         }
     }
@@ -159,6 +167,7 @@ private fun BwinConnectionCard() {
                 }
             }) { Text("Eliminar credenciales") }
             Text(databaseStatus, style = MaterialTheme.typography.bodySmall)
+            Text(diagnosticsStatus, style = MaterialTheme.typography.bodySmall)
             Text(status, style = MaterialTheme.typography.bodySmall)
             Text(
                 "WorkManager aplica una cadencia periódica mínima de 15 minutos y reintentos con backoff. " +

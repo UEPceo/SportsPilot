@@ -102,7 +102,16 @@ internal object PaperLedgerReconciler {
                 if (settlement == null || returnEntries.size != 1 ||
                     decision.settledAtMs != settlement.settledAtMs ||
                     !close(returnEntries.singleOrNull()?.amount ?: Double.NaN, settlement.grossReturn)
-                ) issues += "settled_decision_missing_return:" + decision.idempotencyKey
+                ) {
+                    issues += "settled_decision_missing_return:" + decision.idempotencyKey
+                } else {
+                    val expectedReturn = PaperSettlementPolicy.expectedGrossReturn(
+                        settlement.outcome, decision.stake, decision.executableOdds
+                    )
+                    if (expectedReturn == null || !close(expectedReturn, settlement.grossReturn) ||
+                        settlement.resultSourceId.isNullOrBlank()
+                    ) issues += "settlement_evidence_invalid:" + decision.idempotencyKey
+                }
             } else {
                 issues += "unknown_decision_state:" + decision.idempotencyKey
             }

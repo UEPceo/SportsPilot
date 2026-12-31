@@ -21,10 +21,17 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Python quantitative metrics | PARTIAL | Brier, log loss, calibration bins and ECE; no real-data calibration evidence |
 | Segmented learner | PARTIAL | Reconciled closed records segmented by sport, market, model and version; no persistent training pipeline |
 | Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
-| Ledger/reconciliation | PARTIAL | Room now persists idempotent stake debits and won/lost/void/push settlement returns in atomic transactions; independent ledger-to-account reconciliation, orphan recovery and instrumented concurrency/migration tests remain pending |
+| Ledger/reconciliation | PARTIAL | Atomic Room stake/settlement ledger plus independent balance, open-stake, per-dimension exposure and orphan reconciliation; mismatches are persisted and trip the PAPER breaker. Device/instrumented migration and concurrency tests remain pending |
 | Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
-| Android runtime | PARTIAL | Compose shell, WorkManager ingestion, Room model/prediction registry and JNI gateway; no complete PAPER lifecycle or foreground low-latency session |
-| Continuous PAPER | BLOCKED | No validated production sport model, durable exposure reservation or PAPER ledger; no simulated bets are created |
+| Android runtime | PARTIAL | Compose shell, WorkManager ingestion and reconciliation, Room model/prediction registry, Rust JNI candidate coordinator and persistent error diagnostics; no validated prediction generator, result feed or continuous PAPER decision worker |
+| Continuous PAPER | BLOCKED | Durable reservation, settlement and reconciliation primitives exist, but no validated sport model/prediction generator or verified results adapter is available; automated betting cycle is intentionally not activated |
 | LIVE | BLOCKED | Deliberately unavailable |
 
 Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24, ECE ≤0.05 and positive 95% lower net-yield bound) are conservative initial gates, not empirical proof. No model is currently registered or approved. Android Bwin ingestion is not validated against an authorized account or physical device; WorkManager periodic execution is at least 15 minutes, not real-time. No real odds, end-to-end PAPER betting flow or profitability are claimed.
+
+
+## Error diagnostics
+- Runtime failures are stored in Room with component, operation, stable error code, severity, retryability, first/last occurrence, occurrence count, correlation ID and optional SHA-256 stack digest.
+- Fingerprints deduplicate recurring incidents; safe messages omit provider response bodies and credentials.
+- Bwin ingestion exceptions are traced; unresolved incidents are surfaced in the Android runtime panel.
+- Paper reconciliation mismatches are critical incidents and automatically trip the persistent PAPER circuit breaker. Resolution is explicit and auditable.

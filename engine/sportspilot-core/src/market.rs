@@ -95,9 +95,19 @@ fn aggregate_reference_inner(
         newest = newest.max(ordered[selection_index].received_at_ms);
     }
     if estimates.is_empty() { return Err(EngineError::IneligibleObservation); }
+    // Median consensus limits the influence of a single mispriced/outlier source.
+    // Keep population dispersion as a separate disagreement diagnostic.
+    let mut ordered_estimates = estimates.clone();
+    ordered_estimates.sort_by(f64::total_cmp);
+    let middle = ordered_estimates.len() / 2;
+    let consensus = if ordered_estimates.len() % 2 == 0 {
+        (ordered_estimates[middle - 1] + ordered_estimates[middle]) / 2.0
+    } else {
+        ordered_estimates[middle]
+    };
     let mean = estimates.iter().sum::<f64>() / estimates.len() as f64;
     let dispersion = (estimates.iter().map(|p| (p - mean).powi(2)).sum::<f64>() / estimates.len() as f64).sqrt();
-    Ok(MarketReference { fair_probability: mean, source_count: estimates.len(),
+    Ok(MarketReference { fair_probability: consensus, source_count: estimates.len(),
         source_ids, newest_received_at_ms: newest, dispersion })
 }
 
@@ -146,6 +156,34 @@ mod tests {
         assert!((clv.clv_fraction - 0.1).abs() < 1e-12);
         assert!(clv.clv_probability_points > 0.0);
     }
+    #[test]
+    fn reference_consensus_uses_median_to_limit_single_source_outlier() {
+        let mut quotes = Vec::new();
+        for (source, home, draw, away) in [
+            ("sharp-a", 1.90, 3.80, 4.00),
+            ("sharp-b", 1.92, 3.75, 4.05),
+            ("outlier", 1.20, 6.00, 9.00),
+        ] {
+            for (selection, odds) in [("home", home), ("draw", draw), ("away", away)] {
+                quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(),
+                    market_key: "1x2".into(), selection_key: selection.into(), decimal_odds: odds,
+                    observed_at_ms: 900, received_at_ms: 950, available: true,
+                    reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
+            }
+        }
+        let reference = aggregate_reference_with_outcome_count(&quotes, "event-1", "1x2", "home",
+            DevigMethod::Power, 1_000, 200, 3).unwrap();
+        let mut source_probabilities = Vec::new();
+        for source in ["sharp-a", "sharp-b", "outlier"] {
+            let odds: Vec<f64> = quotes.iter().filter(|q| q.source_id == source)
+                .map(|q| q.decimal_odds).collect();
+            source_probabilities.push(remove_vig(&odds, DevigMethod::Power).unwrap().probabilities[0]);
+        }
+        source_probabilities.sort_by(f64::total_cmp);
+        assert!((reference.fair_probability - source_probabilities[1]).abs() < 1e-12);
+        assert!(reference.dispersion > 0.05);
+    }
+
     #[test]
     fn strict_reference_rejects_consistently_incomplete_three_way_markets() {
         let mut quotes = Vec::new();

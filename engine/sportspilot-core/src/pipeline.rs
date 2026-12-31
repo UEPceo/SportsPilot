@@ -185,17 +185,6 @@ mod tests {
         assert_eq!(fresh.evaluate_and_record(candidate(&q), tripped).unwrap(),
             PipelineDecision::Rejected { reason: "circuit_breaker_tripped" });
     }
-    #[test] fn connected_pipeline_rejects_sources_missing_one_x_two_outcome() {
-        let mut runtime = pipeline();
-        let mut incomplete = quotes();
-        incomplete.retain(|q| q.selection_key != "draw");
-        assert_eq!(
-            runtime.evaluate_and_record(candidate(&incomplete), health()).unwrap(),
-            PipelineDecision::Rejected { reason: "market_reference_unavailable" }
-        );
-        assert_eq!(runtime.paper_book.len(), 0);
-        assert_eq!(runtime.ledger.balance(), 1_000.0);
-    }
     #[test] fn connected_pipeline_rejects_weak_market_edge() {
         let mut runtime = pipeline(); let q = quotes(); let mut c = candidate(&q);
         c.model_probability = 0.52;

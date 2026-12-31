@@ -74,3 +74,9 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - A source that consistently omits the draw (or any other outcome) cannot create an apparently valid two-way reference for a three-way market.
 - The generic reference aggregation primitive remains available for explicitly variable-outcome markets; the current SportsPilot candidate pipeline uses the strict three-outcome path.
 - Regression tests cover the previously unsafe incomplete-source case and verify that no PAPER reservation or ledger debit occurs.
+
+
+## Robust multi-source consensus (31 Dec 2026)
+- Eligible independent-source fair probabilities are aggregated by median rather than arithmetic mean, reducing sensitivity to one anomalous source.
+- Population standard deviation remains exposed as a disagreement/dispersion gate; median consensus does not override the dispersion rejection.
+- Regression coverage includes a deliberately extreme third source and verifies that the consensus follows the median.

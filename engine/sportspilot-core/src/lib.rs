@@ -1,8 +1,11 @@
 //! Deterministic quantitative core. No network, time, persistence or execution side effects.
 pub mod android_jni;
+pub mod devig;
+pub mod execution;
 pub mod ffi;
 pub mod learner;
 pub mod ledger;
+pub mod market;
 pub mod paper;
 pub mod portfolio;
 pub mod probability;

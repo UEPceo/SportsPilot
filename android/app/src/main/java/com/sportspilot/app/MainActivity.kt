@@ -67,6 +67,7 @@ private fun SportsPilotApp() {
                     }
                 }
                 BwinConnectionCard()
+                ManualExecutionCard()
             }
         }
     }
@@ -193,6 +194,121 @@ private fun BwinConnectionCard() {
                     "se registran cuando cambia el contenido de la cuota; lastSeenAt se actualiza en cada captura.",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+    }
+}
+
+
+@Composable
+private fun ManualExecutionCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val paperDb = remember { SportsPilotDatabase.get(context) }
+    val manualDb = remember { ManualExecutionDatabase.get(context) }
+    var decisions by remember { mutableStateOf(emptyList<PaperDecisionRecord>()) }
+    var selectedDecisionKey by remember { mutableStateOf("") }
+    var minimumOdds by remember { mutableStateOf("") }
+    var acceptedOdds by remember { mutableStateOf("") }
+    var acceptedStake by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Selecciona una oportunidad PAPER abierta y registra el precio realmente aceptado.") }
+    var history by remember { mutableStateOf(emptyList<ManualExecutionRecord>()) }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            decisions = withContext(Dispatchers.IO) {
+                paperDb.dao().allPaperDecisions().filter { it.status == "open" && it.settledAtMs == null }.take(20)
+            }
+            history = withContext(Dispatchers.IO) { manualDb.dao().recent(10) }
+            delay(5_000)
+        }
+    }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Registro de ejecución manual", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "SportsPilot no realiza la apuesta. Primero ejecútala en la casa por tu cuenta y después registra aquí la cuota y el importe que la casa haya aceptado. Este registro no modifica el bankroll PAPER.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (decisions.isEmpty()) {
+                Text("No hay decisiones PAPER abiertas disponibles.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Oportunidades PAPER abiertas", style = MaterialTheme.typography.titleSmall)
+                decisions.forEach { decision ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("${decision.eventId} · ${decision.selectionId}")
+                            Text(
+                                "Cuota ref. ${"%.3f".format(java.util.Locale.US, decision.executableOdds)} · Stake máx. ${"%.2f".format(java.util.Locale.US, decision.stake)} · ${decision.bookmakerId}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(decision.idempotencyKey.take(16), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Button(onClick = {
+                            selectedDecisionKey = decision.idempotencyKey
+                            minimumOdds = "%.3f".format(java.util.Locale.US,
+                                ManualExecutionPolicy.minimumOdds(decision.modelProbability))
+                            acceptedOdds = ""
+                            acceptedStake = "%.2f".format(java.util.Locale.US, decision.stake)
+                            status = "Oportunidad seleccionada. Introduce el mínimo aprobado y los valores realmente aceptados."
+                        }) { Text("Seleccionar") }
+                    }
+                }
+            }
+            if (selectedDecisionKey.isNotBlank()) {
+                Text("Seleccionada: ${selectedDecisionKey.take(16)}", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = minimumOdds, onValueChange = {},
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Cuota mínima calculada (EV neto ≥ 2 %)") },
+                    readOnly = true, singleLine = true
+                )
+                OutlinedTextField(
+                    value = acceptedOdds, onValueChange = { acceptedOdds = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Cuota realmente aceptada") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = acceptedStake, onValueChange = { acceptedStake = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Importe realmente aceptado") }, singleLine = true
+                )
+                Button(
+                    enabled = !busy && minimumOdds.replace(',', '.').toDoubleOrNull() != null &&
+                        acceptedOdds.replace(',', '.').toDoubleOrNull() != null &&
+                        acceptedStake.replace(',', '.').toDoubleOrNull() != null,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val result = withContext(Dispatchers.IO) {
+                                ManualExecutionRepository(paperDb.dao(), manualDb.dao()).recordAccepted(
+                                    selectedDecisionKey, minimumOdds.replace(',', '.').toDoubleOrNull() ?: Double.NaN,
+                                    acceptedOdds.replace(',', '.').toDoubleOrNull() ?: Double.NaN,
+                                    acceptedStake.replace(',', '.').toDoubleOrNull() ?: Double.NaN,
+                                    System.currentTimeMillis()
+                                )
+                            }
+                            status = when (result) {
+                                is ManualExecutionResult.Accepted ->
+                                    "Ejecución registrada. EV neto: ${"%.2f".format(java.util.Locale.US, result.netEv * 100)} % · slippage: ${"%.2f".format(java.util.Locale.US, result.slippageFraction * 100)} %."
+                                is ManualExecutionResult.Rejected -> "Registro rechazado: ${result.reason}"
+                                is ManualExecutionResult.Settled -> "Liquidación registrada."
+                            }
+                            if (result is ManualExecutionResult.Accepted) selectedDecisionKey = ""
+                            history = withContext(Dispatchers.IO) { manualDb.dao().recent(10) }
+                            busy = false
+                        }
+                    }
+                ) { Text(if (busy) "Registrando…" else "Registrar apuesta aceptada") }
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            if (history.isNotEmpty()) {
+                Text("Últimas ejecuciones registradas", style = MaterialTheme.typography.titleSmall)
+                history.forEach { execution ->
+                    Text(
+                        "${execution.status} · ${execution.bookmakerId} · cuota ${"%.3f".format(java.util.Locale.US, execution.acceptedOdds)} · stake ${"%.2f".format(java.util.Locale.US, execution.acceptedStake)} · EV ${"%.2f".format(java.util.Locale.US, execution.netEvAtAcceptedPrice * 100)} %",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
         }
     }
 }

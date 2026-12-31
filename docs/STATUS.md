@@ -26,6 +26,7 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
 | Android runtime | PARTIAL | Compose shell, WorkManager ingestion and reconciliation, Room model/prediction registry, Rust JNI candidate coordinator and persistent error diagnostics; no validated prediction generator, result feed or continuous PAPER decision worker |
 | Continuous PAPER | BLOCKED | Durable reservation, settlement and reconciliation primitives exist, but no validated sport model/prediction generator or verified results adapter is available; automated betting cycle is intentionally not activated |
+| Manual execution capture | PARTIAL | Dedicated Room database, accepted-price/minimum-odds/stake gates, slippage and net-EV capture, append-only audit events and manual settlement; instrumented persistence tests and Learner cohort integration pending |
 | LIVE | BLOCKED | Deliberately unavailable |
 
 Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24, ECE ≤0.05 and positive 95% lower net-yield bound) are conservative initial gates, not empirical proof. No model is currently registered or approved. Android Bwin ingestion is not validated against an authorized account or physical device; WorkManager periodic execution is at least 15 minutes, not real-time. No real odds, end-to-end PAPER betting flow or profitability are claimed.

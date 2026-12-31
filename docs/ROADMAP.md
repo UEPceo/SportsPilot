@@ -91,6 +91,15 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Integración Rust↔Kotlin mediante FFI con contrato y evaluación Rust; falta su conexión a un modelo validado y al ciclo PAPER duradero.
 - [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.
 
+## P6.5 — Ejecución manual auditada (sin LIVE)
+- [x] Registro separado de apuestas realmente aceptadas por el usuario, vinculado a una decisión PAPER abierta.
+- [x] Gate de cuota mínima y stake máximo autorizado; EV recalculado con cuota aceptada y comisión explícita.
+- [x] Persistencia independiente de PAPER, idempotencia por decisión y eventos de auditoría append-only.
+- [x] Registro de liquidación manual con resultado y fuente verificable; no altera el ledger ni bankroll PAPER.
+- [ ] Pruebas instrumentadas de persistencia, duplicados, reinicio y migración de la base de ejecución manual.
+- [ ] Conectar resultados manuales reconciliados al pipeline Learner sin mezclar cohortes PAPER y reales.
+- [ ] Añadir notificaciones de caducidad y captura de ejecución con timestamps fiables.
+
 ## P9 — Validación competitiva y LIVE readiness
 - [x] Contrato preflight de ejecución con re-quote conceptual, deterioro de precio, edad y presupuesto de latencia; [ ] backtesting reproducible con costes, límites y cuotas realmente disponibles.
 - [ ] Evidencia OOS suficiente por deporte/mercado y estabilidad neta tras costes.
@@ -98,4 +107,4 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] LIVE solo tras autorización expresa y cumplimiento independiente de todos los gates.
 
 ## Orden de ejecución
-Validar CI y migración Room v2; construir el generador de predicciones/feature store con fuentes autorizadas; después implementar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.
+Validar CI y migración Room v2; construir el generador de predicciones/feature store con fuentes autorizadas; después implementar reserva transaccional, ledger y ciclo PAPER. La ingesta Bwin permanece bloqueada a una autorización de partner verificable. La ejecución manual es solo registro posterior a una apuesta realizada por el usuario; no habilita LIVE ni automatiza la casa. No se habilitará LIVE por completar tareas de desarrollo: requiere evidencia cuantitativa y operativa independiente.

@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,18 +65,20 @@ private fun SportsPilotApp() {
         androidx.compose.material3.Scaffold(
             containerColor = navy,
             bottomBar = {
-                if (page != "Ajustes") androidx.compose.material3.NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0B1A10)) {
+                if (page != "Ajustes") Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     listOf("Inicio" to "⌂", "Oportunidades" to "◎", "Mis apuestas" to "▤", "Riesgo" to "◇", "Lab" to "⌘").forEach { item ->
-                        androidx.compose.material3.NavigationBarItem(
-                            selected = page == item.first, onClick = { page = item.first },
-                            icon = { Text(item.second, style = MaterialTheme.typography.titleLarge) },
-                            label = { Text(item.first, style = MaterialTheme.typography.labelSmall) },
-                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                                selectedIconColor = cyan, selectedTextColor = cyan,
-                                indicatorColor = androidx.compose.ui.graphics.Color(0xFF25452A),
-                                unselectedIconColor = muted, unselectedTextColor = muted
-                            )
-                        )
+                        val selected = page == item.first
+                        Column(
+                            modifier = Modifier.weight(1f).clickable { page = item.first }.padding(vertical = 5.dp),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(item.second, color = if (selected) cyan else muted, style = MaterialTheme.typography.titleLarge)
+                            Text(item.first, color = if (selected) cyan else muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
                     }
                 }
             }

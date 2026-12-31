@@ -200,7 +200,43 @@ interface ManualExecutionDao {
     suspend fun insertAcceptedAtomically(
         record: ManualExecutionRecord, event: ManualExecutionEventRecord, ledger: ManualLedgerEntryRecord
     ) {
-        if (dispositionForDecision(record.decisionKey) != null) error("decision already disposed")
+        val monetaryInputs = listOf(
+            record.referenceOdds, record.minimumAcceptableOdds, record.acceptedOdds,
+            record.proposedStake, record.acceptedStake, record.conservativeProbability,
+            record.commissionRate, record.minimumNetEv, record.netEvAtAcceptedPrice,
+            record.slippageFraction, record.quoteObservedOdds
+        )
+        if (record.executionId.isBlank() || record.decisionKey.isBlank() ||
+            record.predictionId.isBlank() || record.bookmakerId.isBlank() ||
+            record.eventId.isBlank() || record.marketId.isBlank() || record.selectionId.isBlank() ||
+            record.sportId.isBlank() || record.riskGroupId.isBlank() ||
+            record.executionQuoteKey.isBlank() || record.quoteSourceId != "bwin" ||
+            record.status != "accepted" || record.createdAtMs <= 0L ||
+            monetaryInputs.any { !it.isFinite() } ||
+            record.referenceOdds <= 1.0 || record.minimumAcceptableOdds <= 1.0 ||
+            record.acceptedOdds < record.minimumAcceptableOdds ||
+            record.proposedStake <= 0.0 || record.acceptedStake <= 0.0 ||
+            record.acceptedStake > record.proposedStake + 1e-8 ||
+            record.conservativeProbability !in 0.0..1.0 ||
+            record.commissionRate < 0.0 || record.commissionRate >= 1.0 ||
+            record.minimumNetEv < 0.0 ||
+            record.netEvAtAcceptedPrice + 1e-9 < record.minimumNetEv ||
+            record.quoteObservedOdds <= 1.0 ||
+            record.quoteObservedAtMs <= 0L || record.quoteObservedAtMs > record.createdAtMs ||
+            record.createdAtMs - record.quoteObservedAtMs > 30_000L ||
+            record.quoteObservedOdds < record.minimumAcceptableOdds ||
+            ledger.entryId.isBlank() || ledger.idempotencyKey != "${record.executionId}:stake_debit" ||
+            ledger.executionId != record.executionId || ledger.kind != "stake_debit" ||
+            ledger.amount != record.acceptedStake || ledger.signedDelta != -record.acceptedStake ||
+            ledger.createdAtMs != record.createdAtMs ||
+            event.eventId.isBlank() || event.executionId != record.executionId ||
+            event.eventType != "accepted" || event.createdAtMs != record.createdAtMs ||
+            event.details.isBlank()
+        ) error("invalid_manual_acceptance_record")
+        if (dispositionForDecision(record.decisionKey) != null ||
+            executionForDecision(record.decisionKey) != null
+        ) error("decision already recorded")
+
         val account = bankrollAccount() ?: error("bankroll_not_initialized")
         val currentBalance = account.openingBalance + ledgerDelta()
         val openTotal = openStakeTotal()
@@ -210,19 +246,20 @@ interface ManualExecutionDao {
         val bookmakerOpen = openStakeForBookmaker(record.bookmakerId)
         val riskGroupOpen = openStakeForRiskGroup(record.riskGroupId)
         val equity = currentBalance + openTotal
-        val dailyLoss = realizedLossBetween(record.createdAtMs - 24L * 60L * 60L * 1000L, record.createdAtMs)
-        val weeklyLoss = realizedLossBetween(record.createdAtMs - 7L * 24L * 60L * 60L * 1000L, record.createdAtMs)
-        val consecutiveLosses = recentBinarySettlements(4).takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
-        if (!equity.isFinite() || equity <= 0.0 || record.sportId.isBlank() || record.riskGroupId.isBlank() ||
+        val dailyLoss = realizedLossBetween(
+            record.createdAtMs - 24L * 60L * 60L * 1000L, record.createdAtMs
+        )
+        val weeklyLoss = realizedLossBetween(
+            record.createdAtMs - 7L * 24L * 60L * 60L * 1000L, record.createdAtMs
+        )
+        val riskAmounts = listOf(
+            account.openingBalance, currentBalance, openTotal, eventOpen, sportOpen,
+            marketOpen, bookmakerOpen, riskGroupOpen, equity, dailyLoss, weeklyLoss
+        )
+        val consecutiveLosses = recentBinarySettlements(4)
+            .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
+        if (riskAmounts.any { !it.isFinite() || it < 0.0 } || equity <= 0.0 ||
             record.acceptedStake > currentBalance + 1e-8 ||
-            record.acceptedStake > record.proposedStake + 1e-8 ||
-            record.executionQuoteKey.isBlank() || record.quoteSourceId != "bwin" ||
-            record.quoteObservedAtMs <= 0L || record.quoteObservedAtMs > record.createdAtMs ||
-            record.createdAtMs - record.quoteObservedAtMs > 30_000L ||
-            !record.quoteObservedOdds.isFinite() || record.quoteObservedOdds <= 1.0 ||
-            record.quoteObservedOdds < record.minimumAcceptableOdds ||
-            record.acceptedOdds < record.minimumAcceptableOdds ||
-            record.netEvAtAcceptedPrice + 1e-9 < record.minimumNetEv ||
             record.acceptedStake > equity * 0.02 + 1e-8 ||
             openTotal + record.acceptedStake > equity * 0.20 + 1e-8 ||
             eventOpen + record.acceptedStake > equity * 0.05 + 1e-8 ||
@@ -234,6 +271,7 @@ interface ManualExecutionDao {
             weeklyLoss + record.acceptedStake > equity * 0.06 + 1e-8 ||
             consecutiveLosses >= 4
         ) error("bankroll_risk_limit_or_insufficient_available_balance")
+
         insertExecution(record)
         insertEvent(event)
         insertLedgerEntry(ledger)
@@ -255,18 +293,57 @@ interface ManualExecutionDao {
     ): Boolean {
         val current = execution(event.executionId) ?: return false
         if (current.status != "accepted" || current.settledAtMs != null ||
-            ledger.executionId != current.executionId || ledger.kind != "settlement_return" ||
-            ledger.signedDelta != grossReturn || ledger.amount != grossReturn ||
-            (observation != null && observation.executionId != current.executionId)
+            settledAtMs <= current.createdAtMs || resultSourceId.isBlank() || resultSourceId.length > 200 ||
+            outcome !in setOf("won", "lost", "void", "push") ||
+            !grossReturn.isFinite() || grossReturn < 0.0 || !netProfit.isFinite() ||
+            !current.acceptedStake.isFinite() || current.acceptedStake <= 0.0 ||
+            !current.acceptedOdds.isFinite() || current.acceptedOdds <= 1.0 ||
+            !current.commissionRate.isFinite() ||
+            current.commissionRate < 0.0 || current.commissionRate >= 1.0
         ) return false
-        if (markSettled(current.executionId, "settled_$outcome", settledAtMs, outcome,
-                grossReturn, netProfit, resultSourceId) != 1) return false
+        val expectedGrossReturn = when (outcome) {
+            "won" -> current.acceptedStake +
+                current.acceptedStake * (current.acceptedOdds - 1.0) * (1.0 - current.commissionRate)
+            "lost" -> 0.0
+            "void", "push" -> current.acceptedStake
+            else -> return false
+        }
+        fun close(a: Double, b: Double): Boolean =
+            kotlin.math.abs(a - b) <= 1e-8 * maxOf(1.0, kotlin.math.abs(a), kotlin.math.abs(b))
+        if (!expectedGrossReturn.isFinite() || !close(grossReturn, expectedGrossReturn) ||
+            !close(netProfit, grossReturn - current.acceptedStake) ||
+            ledger.entryId.isBlank() ||
+            ledger.idempotencyKey != "${current.executionId}:settlement_return" ||
+            ledger.executionId != current.executionId || ledger.kind != "settlement_return" ||
+            !close(ledger.amount, grossReturn) || !close(ledger.signedDelta, grossReturn) ||
+            ledger.createdAtMs != settledAtMs ||
+            event.eventId.isBlank() || event.eventType != "settled_$outcome" ||
+            event.createdAtMs != settledAtMs || event.details.isBlank()
+        ) return false
+        if (outcome == "won" || outcome == "lost") {
+            val row = observation ?: return false
+            if (row.executionId != current.executionId || row.decisionKey != current.decisionKey ||
+                row.predictionId != current.predictionId || row.eventId != current.eventId ||
+                row.marketId != current.marketId || row.selectionId != current.selectionId ||
+                row.outcome != (outcome == "won") ||
+                !row.conservativeProbability.isFinite() ||
+                row.conservativeProbability != current.conservativeProbability ||
+                !row.netProfit.isFinite() || !close(row.netProfit, netProfit) ||
+                row.closedAtMs != settledAtMs || row.resultSourceId != resultSourceId
+            ) return false
+        } else if (observation != null) {
+            return false
+        }
+        if (markSettled(
+                current.executionId, "settled_$outcome", settledAtMs, outcome,
+                grossReturn, netProfit, resultSourceId
+            ) != 1
+        ) return false
         insertEvent(event)
         insertLedgerEntry(ledger)
         if (observation != null) insertLearnerObservation(observation)
         return true
-    }
-}
+    }}
 
 @Database(
     entities = [

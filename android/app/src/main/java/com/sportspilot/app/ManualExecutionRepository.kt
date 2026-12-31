@@ -421,8 +421,8 @@ class ManualExecutionRepository(
             riskGroupOpenStake = dao.openStakeForRiskGroup(decision.riskGroupId),
             dailyRealizedLoss = dao.realizedLossBetween(nowMs - 24L * 60L * 60L * 1000L, nowMs),
             weeklyRealizedLoss = dao.realizedLossBetween(nowMs - 7L * 24L * 60L * 60L * 1000L, nowMs),
-            consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
-                .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
+            consecutiveLosses = dao.recentAllRiskResults(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
+                .takeWhile { it < 0.0 }.size
         )
     }
 

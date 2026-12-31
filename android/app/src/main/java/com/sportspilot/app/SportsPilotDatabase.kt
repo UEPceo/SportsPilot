@@ -60,7 +60,8 @@ data class QuoteSnapshotRecord(
     val decimalOdds: Double,
     val receivedAtMs: Long,
     val providerTimestampMs: Long?,
-    val rawJson: String
+    val rawJson: String,
+    val sourceId: String = "bwin"
 )
 
 @Entity(tableName = "provider_sync_state")
@@ -98,9 +99,9 @@ interface SportsPilotDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPaperCircuitIfAbsent(record: PaperCircuitStateRecord): Long
     @Query("SELECT * FROM paper_runtime_account WHERE runtimeId = :runtimeId LIMIT 1")
-    suspend fun paperAccount(runtimeId: String = "primary"): PaperRuntimeAccountRecord?
+    suspend fun paperAccount(runtimeId: String): PaperRuntimeAccountRecord?
     @Query("SELECT * FROM paper_circuit_state WHERE runtimeId = :runtimeId LIMIT 1")
-    suspend fun paperCircuit(runtimeId: String = "primary"): PaperCircuitStateRecord?
+    suspend fun paperCircuit(runtimeId: String): PaperCircuitStateRecord?
     @Query("SELECT * FROM paper_exposure WHERE scopeType = :scopeType AND scopeId = :scopeId LIMIT 1")
     suspend fun paperExposure(scopeType: String, scopeId: String): PaperExposureRecord?
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -114,9 +115,9 @@ interface SportsPilotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPaperExposure(record: PaperExposureRecord)
     @Query("UPDATE paper_circuit_state SET isTripped = 1, reason = :reason, updatedAtMs = :nowMs WHERE runtimeId = :runtimeId")
-    suspend fun tripPaperCircuit(runtimeId: String = "primary", reason: String, nowMs: Long): Int
+    suspend fun tripPaperCircuit(runtimeId: String, reason: String, nowMs: Long): Int
     @Query("UPDATE paper_circuit_state SET isTripped = 0, reason = '', rearmedAtMs = :nowMs, updatedAtMs = :nowMs WHERE runtimeId = :runtimeId AND isTripped = 1")
-    suspend fun manuallyRearmPaperCircuit(runtimeId: String = "primary", nowMs: Long): Int
+    suspend fun manuallyRearmPaperCircuit(runtimeId: String, nowMs: Long): Int
     @Transaction
     suspend fun initializePaperRuntime(account: PaperRuntimeAccountRecord, circuit: PaperCircuitStateRecord) {
         insertPaperAccountIfAbsent(account)

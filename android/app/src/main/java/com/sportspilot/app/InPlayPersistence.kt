@@ -88,11 +88,7 @@ class InPlayEventStateRepository(private val dao: SportsPilotDao) {
             input.phase !in setOf("first_half", "half_time", "second_half", "extra_time", "finished", "suspended") ||
             runCatching { JSONObject(input.evidenceJson) }.isFailure
         ) return InPlayIngestResult.Rejected("invalid_event_state")
-        val latest = dao.latestInPlayEventState(input.eventId)
-        if (latest != null && input.eventSequence < latest.eventSequence) {
-            return InPlayIngestResult.Rejected("out_of_order_event_state")
-        }
-        val stateId = digest(listOf(input.eventId, input.sportId, input.sourceId, input.sourceEventId,
+                val stateId = digest(listOf(input.eventId, input.sportId, input.sourceId, input.sourceEventId,
             input.eventSequence.toString(), input.observedAtMs.toString(), input.phase, input.minute.toString(),
             input.homeScore.toString(), input.awayScore.toString(), input.homeRedCards.toString(),
             input.awayRedCards.toString(), input.evidenceJson).joinToString("|"))

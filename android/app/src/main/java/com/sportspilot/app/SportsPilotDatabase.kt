@@ -93,6 +93,12 @@ interface SportsPilotDao {
     suspend fun insertSnapshotIfNew(record: QuoteSnapshotRecord): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertInPlayEventState(record: InPlayEventStateRecord): Long
+    @Transaction
+    suspend fun insertInPlayStateMonotonic(record: InPlayEventStateRecord): Long {
+        val latest = latestInPlayEventState(record.eventId)
+        if (latest != null && record.eventSequence < latest.eventSequence) return -2L
+        return insertInPlayEventState(record)
+    }
     @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId ORDER BY eventSequence DESC LIMIT 1")
     suspend fun latestInPlayEventState(eventId: String): InPlayEventStateRecord?
     @Query("SELECT * FROM in_play_event_states WHERE eventId = :eventId AND eventSequence = :sequence LIMIT 1")

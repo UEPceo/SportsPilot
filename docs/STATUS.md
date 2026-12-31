@@ -36,3 +36,9 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Fingerprints deduplicate recurring incidents; safe messages omit provider response bodies and credentials.
 - Bwin ingestion exceptions are traced; unresolved incidents are surfaced in the Android runtime panel.
 - Paper reconciliation mismatches are critical incidents and automatically trip the persistent PAPER circuit breaker. Resolution is explicit and auditable.
+
+
+## In-play position management (2026-12-31)
+- Rust In-Play Decision Engine: bounded add-exposure recommendation, cash-out close recommendation when a valid cash-out quote exists, hold and fail-closed suspend; net costs and uncertainty are included.
+- Android Room v7: provider-neutral event-state snapshots, sequence/evidence identity, explicit `modelKind` registry separation, in-play prediction binding to approved model + exact event sequence, and idempotent persisted recommendations for open PAPER positions.
+- Current integration boundary is not yet a continuous live monitor: no verified Bwin scoreboard/event-state adapter, no approved in-play model artifact, no cash-out quote adapter, and no foreground/push session. No live execution.

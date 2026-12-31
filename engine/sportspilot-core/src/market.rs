@@ -28,6 +28,23 @@ pub fn aggregate_reference(
     quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
     method: DevigMethod, now_ms: i64, max_age_ms: i64,
 ) -> EngineResult<MarketReference> {
+    aggregate_reference_inner(quotes, event_id, market_key, selection_key, method, now_ms, max_age_ms, None)
+}
+
+/// Strict variant for markets with a known number of mutually exclusive outcomes.
+/// A reference source is ignored unless it supplies the complete outcome set.
+pub fn aggregate_reference_with_outcome_count(
+    quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
+    method: DevigMethod, now_ms: i64, max_age_ms: i64, expected_outcome_count: usize,
+) -> EngineResult<MarketReference> {
+    if expected_outcome_count < 2 { return Err(EngineError::IneligibleObservation); }
+    aggregate_reference_inner(quotes, event_id, market_key, selection_key, method, now_ms, max_age_ms, Some(expected_outcome_count))
+}
+
+fn aggregate_reference_inner(
+    quotes: &[MarketQuote], event_id: &str, market_key: &str, selection_key: &str,
+    method: DevigMethod, now_ms: i64, max_age_ms: i64, expected_outcome_count: Option<usize>,
+) -> EngineResult<MarketReference> {
     use std::collections::{BTreeMap, BTreeSet};
     if event_id.trim().is_empty() || market_key.trim().is_empty() || selection_key.trim().is_empty()
         || now_ms < 0 || max_age_ms < 0 {
@@ -59,6 +76,7 @@ pub fn aggregate_reference(
     for (source, outcomes) in groups {
         if outcomes.len() < 2 || !outcomes.contains_key(selection_key) { continue; }
         let outcome_keys: BTreeSet<String> = outcomes.keys().cloned().collect();
+        if expected_outcome_count.is_some_and(|expected| outcome_keys.len() != expected) { continue; }
         if let Some(expected) = &canonical_outcomes {
             if &outcome_keys != expected { continue; }
         } else {
@@ -128,6 +146,24 @@ mod tests {
         assert!((clv.clv_fraction - 0.1).abs() < 1e-12);
         assert!(clv.clv_probability_points > 0.0);
     }
+    #[test]
+    fn strict_reference_rejects_consistently_incomplete_three_way_markets() {
+        let mut quotes = Vec::new();
+        for (source, home, away) in [("sharp-a", 1.9, 4.0), ("sharp-b", 1.95, 3.9)] {
+            for (selection, odds) in [("home", home), ("away", away)] {
+                quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(),
+                    market_key: "opaque-market-id".into(), selection_key: selection.into(),
+                    decimal_odds: odds, observed_at_ms: 900, received_at_ms: 950,
+                    available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
+            }
+        }
+        assert_eq!(
+            aggregate_reference_with_outcome_count(&quotes, "event-1", "opaque-market-id", "home",
+                DevigMethod::Power, 1_000, 200, 3),
+            Err(EngineError::IneligibleObservation)
+        );
+    }
+
     #[test] fn stale_and_steam_are_distinguished() {
         assert_eq!(classify_line(100, 2_000, 1_000, 0.5, 0.55, 0.03).unwrap(), LineSignal::Stale);
         assert_eq!(classify_line(100, 100, 1_000, 0.5, 0.55, 0.03).unwrap(), LineSignal::SteamFor);

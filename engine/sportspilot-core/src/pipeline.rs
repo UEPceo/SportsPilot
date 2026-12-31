@@ -2,7 +2,7 @@ use crate::{
     devig::DevigMethod,
     execution::{preflight, CircuitBreaker, HealthSnapshot, PreflightDecision, PreflightPolicy, PreflightRequest},
     ledger::{Ledger, LedgerEntry, LedgerEntryKind},
-    market::{aggregate_reference, MarketQuote, MarketReference},
+    market::{aggregate_reference_with_outcome_count, MarketQuote, MarketReference},
     paper::{PaperBet, PaperBook},
     portfolio::{Exposure, PortfolioLimits},
     risk::{authorize_with_portfolio, PortfolioAuthorization, RiskConfig, RiskDecision, RiskInput},
@@ -73,8 +73,10 @@ impl PaperPipeline {
         if self.circuit_breaker.evaluate(health)? == crate::execution::CircuitState::Tripped {
             return Ok(PipelineDecision::Rejected { reason: "circuit_breaker_tripped" });
         }
-        let reference = match aggregate_reference(candidate.quotes, candidate.event_id, candidate.market_id,
-            candidate.selection_id, candidate.devig_method, candidate.now_ms, candidate.max_quote_age_ms) {
+        // Current SportsPilot candidate scope is 1X2: require home, draw and away
+        // from every source before de-vigging, even if all sources omit the same leg.
+        let reference = match aggregate_reference_with_outcome_count(candidate.quotes, candidate.event_id, candidate.market_id,
+            candidate.selection_id, candidate.devig_method, candidate.now_ms, candidate.max_quote_age_ms, 3) {
             Ok(value) => value, Err(_) => return Ok(PipelineDecision::Rejected { reason: "market_reference_unavailable" }),
         };
         if reference.source_count < 2 { return Ok(PipelineDecision::Rejected { reason: "insufficient_reference_sources" }); }

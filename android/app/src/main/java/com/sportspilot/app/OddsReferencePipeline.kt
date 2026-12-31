@@ -50,8 +50,8 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
                 val teams = participants(raw) ?: return@filter false
                 val bwinStart = startAtMs(raw) ?: return@filter false
                 providerStart != null &&
-                    normalized(teams.first) == normalized(providerMarket.homeTeam) &&
-                    normalized(teams.second) == normalized(providerMarket.awayTeam) &&
+                    OddsReferenceIdentity.normalized(teams.first) == OddsReferenceIdentity.normalized(providerMarket.homeTeam) &&
+                    OddsReferenceIdentity.normalized(teams.second) == OddsReferenceIdentity.normalized(providerMarket.awayTeam) &&
                     abs(bwinStart - providerStart) <= maxKickoffDifferenceMs
             }
             if (candidates.isEmpty()) {
@@ -88,7 +88,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
             val bwinSelectionIds = mutableMapOf<String, String>()
             for (index in 0 until options.length()) {
                 val option = options.optJSONObject(index) ?: continue
-                val selection = selection(option.optString("name"), teams.first, teams.second) ?: continue
+                val selection = OddsReferenceIdentity.selection(option.optString("name"), teams.first, teams.second) ?: continue
                 val optionId = entityId(option) ?: continue
                 val candidatesForOption = openQuotes.filter { quote ->
                     quote.selectionId.contains(":$optionId:") &&
@@ -106,7 +106,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
 
             val referencePrices = mutableMapOf<String, Double>()
             for (outcome in providerMarket.outcomes) {
-                val key = selection(outcome.name, providerMarket.homeTeam, providerMarket.awayTeam) ?: continue
+                val key = OddsReferenceIdentity.selection(outcome.name, providerMarket.homeTeam, providerMarket.awayTeam) ?: continue
                 if (referencePrices.put(key, outcome.decimalOdds) != null) {
                     referencePrices.clear()
                     break
@@ -217,7 +217,11 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
         return value.optString("id").takeIf { it.isNotBlank() }
     }
 
-    private fun selection(name: String, home: String, away: String): String? {
+
+
+
+internal object OddsReferenceIdentity {
+    fun selection(name: String, home: String, away: String): String? {
         val key = normalized(name)
         return when {
             key == normalized(home) || key == "home" || key == "1" -> "home"
@@ -227,7 +231,7 @@ class OddsReferencePipeline(private val dao: SportsPilotDao) {
         }
     }
 
-    private fun normalized(value: String): String {
+    fun normalized(value: String): String {
         val ascii = Normalizer.normalize(value, Normalizer.Form.NFKD)
             .replace(Regex("\\p{M}+"), "")
         return ascii.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()

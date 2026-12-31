@@ -17,13 +17,26 @@ object BankrollRiskPolicy {
     const val MAX_SINGLE_STAKE_FRACTION = 0.02
     const val MAX_TOTAL_EXPOSURE_FRACTION = 0.20
     const val MAX_EVENT_EXPOSURE_FRACTION = 0.05
+    const val MAX_SPORT_EXPOSURE_FRACTION = 0.10
+    const val MAX_MARKET_EXPOSURE_FRACTION = 0.08
+    const val MAX_BOOKMAKER_EXPOSURE_FRACTION = 0.15
+    const val MAX_RISK_GROUP_EXPOSURE_FRACTION = 0.05
+    const val MAX_DAILY_LOSS_FRACTION = 0.03
+    const val MAX_WEEKLY_LOSS_FRACTION = 0.06
+    const val MAX_CONSECUTIVE_LOSSES = 4
 
     fun recommendedStake(
         balance: Double, openStake: Double, eventOpenStake: Double,
-        probability: Double, odds: Double, commissionRate: Double = 0.0
+        probability: Double, odds: Double, commissionRate: Double = 0.0,
+        sportOpenStake: Double = 0.0, marketOpenStake: Double = 0.0,
+        bookmakerOpenStake: Double = 0.0, riskGroupOpenStake: Double = 0.0,
+        dailyRealizedLoss: Double = 0.0, weeklyRealizedLoss: Double = 0.0,
+        consecutiveLosses: Int = 0
     ): Double {
-        if (!balance.isFinite() || balance <= 0.0 || !openStake.isFinite() || openStake < 0.0 ||
-            !eventOpenStake.isFinite() || eventOpenStake < 0.0 ||
+        val exposureValues = listOf(openStake, eventOpenStake, sportOpenStake, marketOpenStake,
+            bookmakerOpenStake, riskGroupOpenStake, dailyRealizedLoss, weeklyRealizedLoss)
+        if (!balance.isFinite() || balance <= 0.0 || exposureValues.any { !it.isFinite() || it < 0.0 } ||
+            consecutiveLosses < 0 || consecutiveLosses >= MAX_CONSECUTIVE_LOSSES ||
             !probability.isFinite() || probability !in 0.0..1.0 ||
             !odds.isFinite() || odds <= 1.0 ||
             !commissionRate.isFinite() || commissionRate < 0.0 || commissionRate >= 1.0
@@ -39,7 +52,15 @@ object BankrollRiskPolicy {
         val singleCap = equity * MAX_SINGLE_STAKE_FRACTION
         val totalRemaining = equity * MAX_TOTAL_EXPOSURE_FRACTION - openStake
         val eventRemaining = equity * MAX_EVENT_EXPOSURE_FRACTION - eventOpenStake
-        return minOf(kellyStake, singleCap, totalRemaining, eventRemaining, balance).coerceAtLeast(0.0)
+        val sportRemaining = equity * MAX_SPORT_EXPOSURE_FRACTION - sportOpenStake
+        val marketRemaining = equity * MAX_MARKET_EXPOSURE_FRACTION - marketOpenStake
+        val bookmakerRemaining = equity * MAX_BOOKMAKER_EXPOSURE_FRACTION - bookmakerOpenStake
+        val riskGroupRemaining = equity * MAX_RISK_GROUP_EXPOSURE_FRACTION - riskGroupOpenStake
+        val dailyLossRemaining = equity * MAX_DAILY_LOSS_FRACTION - dailyRealizedLoss
+        val weeklyLossRemaining = equity * MAX_WEEKLY_LOSS_FRACTION - weeklyRealizedLoss
+        return minOf(kellyStake, singleCap, totalRemaining, eventRemaining, sportRemaining,
+            marketRemaining, bookmakerRemaining, riskGroupRemaining, dailyLossRemaining,
+            weeklyLossRemaining, balance).coerceAtLeast(0.0)
     }
 }
 
@@ -203,10 +224,27 @@ class ManualExecutionRepository(
         val balance = account.openingBalance + dao.ledgerDelta()
         val openStake = dao.openStakeTotal()
         val eventOpenStake = dao.openStakeForEvent(decision.eventId)
+        val sportOpenStake = dao.openStakeForSport(decision.sportId)
+        val marketOpenStake = dao.openStakeForMarket(decision.marketId)
+        val bookmakerOpenStake = dao.openStakeForBookmaker(decision.bookmakerId)
+        val riskGroupOpenStake = dao.openStakeForRiskGroup(decision.riskGroupId)
+        val dailyLoss = dao.realizedLossSince(nowMs - 24L * 60L * 60L * 1000L)
+        val weeklyLoss = dao.realizedLossSince(nowMs - 7L * 24L * 60L * 60L * 1000L)
+        val consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
+            .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         val authorizedStake = BankrollRiskPolicy.recommendedStake(
-            balance, openStake, eventOpenStake, decision.modelProbability, decision.executableOdds, commissionRate
+            balance, openStake, eventOpenStake, decision.modelProbability, decision.executableOdds, commissionRate,
+            sportOpenStake, marketOpenStake, bookmakerOpenStake, riskGroupOpenStake,
+            dailyLoss, weeklyLoss, consecutiveLosses
         )
         if (authorizedStake <= 0.0) return ManualExecutionResult.Rejected("no_positive_edge_or_risk_capacity")
+        val quote = paperDao.inPlayCurrentQuote(decision.quoteKey)
+            ?: return ManualExecutionResult.Rejected("execution_quote_missing")
+        if (quote.sourceId != "bwin" || quote.fixtureId != decision.eventId ||
+            quote.marketId != decision.marketId || quote.selectionId != decision.selectionId ||
+            !quote.isOpen || quote.lastSeenAtMs > nowMs || nowMs - quote.lastSeenAtMs > MAX_EXECUTION_QUOTE_AGE_MS ||
+            quote.decimalOdds < minimumAcceptableOdds
+        ) return ManualExecutionResult.Rejected("execution_quote_stale_closed_mismatched_or_below_floor")
         val reason = ManualExecutionPolicy.evaluate(
             decision.modelProbability, decision.executableOdds, minimumAcceptableOdds,
             acceptedOdds, authorizedStake, acceptedStake, commissionRate
@@ -218,6 +256,7 @@ class ManualExecutionRepository(
         val record = ManualExecutionRecord(
             executionId = id, decisionKey = decisionKey, predictionId = decision.predictionId, bookmakerId = decision.bookmakerId,
             eventId = decision.eventId, marketId = decision.marketId, selectionId = decision.selectionId,
+            sportId = decision.sportId, riskGroupId = decision.riskGroupId,
             referenceOdds = decision.executableOdds, minimumAcceptableOdds = minimumAcceptableOdds,
             acceptedOdds = acceptedOdds, proposedStake = authorizedStake, acceptedStake = acceptedStake,
             conservativeProbability = decision.modelProbability, commissionRate = commissionRate,
@@ -347,10 +386,23 @@ class ManualExecutionRepository(
     suspend fun recommendedStake(decisionKey: String, odds: Double): Double {
         val decision = paperDao.paperDecision(decisionKey) ?: return 0.0
         val account = dao.bankrollAccount() ?: return 0.0
+        val nowMs = System.currentTimeMillis()
         return BankrollRiskPolicy.recommendedStake(
             account.openingBalance + dao.ledgerDelta(), dao.openStakeTotal(),
-            dao.openStakeForEvent(decision.eventId), decision.modelProbability, odds
+            dao.openStakeForEvent(decision.eventId), decision.modelProbability, odds,
+            sportOpenStake = dao.openStakeForSport(decision.sportId),
+            marketOpenStake = dao.openStakeForMarket(decision.marketId),
+            bookmakerOpenStake = dao.openStakeForBookmaker(decision.bookmakerId),
+            riskGroupOpenStake = dao.openStakeForRiskGroup(decision.riskGroupId),
+            dailyRealizedLoss = dao.realizedLossSince(nowMs - 24L * 60L * 60L * 1000L),
+            weeklyRealizedLoss = dao.realizedLossSince(nowMs - 7L * 24L * 60L * 60L * 1000L),
+            consecutiveLosses = dao.recentBinarySettlements(BankrollRiskPolicy.MAX_CONSECUTIVE_LOSSES)
+                .takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
         )
+    }
+
+    companion object {
+        const val MAX_EXECUTION_QUOTE_AGE_MS = 30_000L
     }
 
     suspend fun analytics(): ManualExecutionAnalytics =

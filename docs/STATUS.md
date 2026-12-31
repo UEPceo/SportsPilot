@@ -26,12 +26,19 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 | Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
 | Android runtime | PARTIAL | Compose shell, WorkManager ingestion and reconciliation, Room model/prediction registry, Rust JNI candidate coordinator and persistent error diagnostics; no validated prediction generator, result feed or continuous PAPER decision worker |
 | Continuous PAPER | BLOCKED | Durable reservation, settlement and reconciliation primitives exist, but no validated sport model/prediction generator or verified results adapter is available; automated betting cycle is intentionally not activated |
-| Full Bwin bankroll and manual Risk Engine | PARTIAL | Room v3 bankroll baseline, append-only balance movements, signed adjustments, fractional-Kelly sizing and transactional 2% single / 5% event / 20% aggregate exposure caps; migration and device tests pending |
+| Full Bwin bankroll and manual Risk Engine | PARTIAL | Room v4 bankroll baseline and append-only movements; fractional Kelly; transactional 2% single / 5% event / 10% sport / 8% market / 15% bookmaker / 5% explicit risk-group / 20% aggregate caps; rolling 24h/7d loss budgets and four-loss stop; migration/device tests pending |
 | Manual execution lifecycle | PARTIAL | Dedicated Room v3 DB; accepted-price/stake gate; non-execution dispositions; atomic manual cash-flow ledger and settlement; ledger reconciliation; persisted won/lost learner observations; conversion, slippage, realized ROI and Brier metrics. Room instrumentation/restart tests and Research sync/OOS remain pending; external outcomes are user-attested, not independently verified |
 | LIVE manual recommendation mode | PARTIAL | UI now presents manual LIVE workflow; no automated placement. Actual recommendations remain blocked pending authorized Bwin feed and approved predictive model. Weekend live-money readiness is not established. |
 
 Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24, ECE ≤0.05 and positive 95% lower net-yield bound) are conservative initial gates, not empirical proof. No model is currently registered or approved. Android Bwin ingestion is not validated against an authorized account or physical device; WorkManager periodic execution is at least 15 minutes, not real-time. No real odds, end-to-end recommendation flow or profitability are claimed.
 
+
+## LIVE risk and quote preflight (2026-12-31)
+- Manual execution carries sport and explicit risk-group identity into Room v4; migration 3→4 preserves prior rows with empty legacy dimensions (new reservations require non-empty dimensions).
+- Sizing caps exposure by event, sport, market, bookmaker, explicit risk group and total portfolio. It uses 0.25× Kelly and a 2% single-bet cap.
+- New stakes are blocked if projected realized-loss budget plus proposed stake exceeds 3% of equity in rolling 24 hours or 6% in seven days, or after four consecutive settled losses. These are conservative initial guardrails, not empirically optimized thresholds.
+- Manual acceptance checks a fresh, open, identity-matched Bwin quote no older than 30 seconds before accepting the user-entered price/stake. The final transaction rechecks exposure and loss limits.
+- Instrumented migration and concurrency tests remain required; source-level checks are not device validation.
 
 ## Manual bet capture UX (2026-12-31)
 - A recommendation exposes a direct `He apostado` action. The confirmation panel requires the user to enter the accepted Bwin odds and stake; it deliberately does not prefill the accepted price from the recommendation.

@@ -269,7 +269,7 @@ private fun BankrollCard() {
                         }
                     }) { Text("Establecer bankroll completo") }
             }
-            Text("Política inicial: Kelly 0,25× · máximo 2 % por apuesta · 5 % por evento · 20 % de exposición total. El motor bloquea stake sin edge positivo, saldo disponible o capacidad de riesgo.")
+            Text("Riesgo: Kelly 0,25× · apuesta 2 % · evento 5 % · deporte 10 % · mercado 8 % · bookmaker 15 % · grupo de riesgo 5 % · exposición total 20 %. Stop: 3 % de pérdidas en 24 h, 6 % en 7 días o 4 pérdidas seguidas.")
             Text(status, style = MaterialTheme.typography.bodySmall)
         }
     }

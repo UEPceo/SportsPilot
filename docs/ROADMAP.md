@@ -17,7 +17,9 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 
 ## P2 — Risk Engine y portfolio
 - [x] Primitivas iniciales de exposición, stake y límites.
-- [ ] Límites por evento, mercado, deporte, bookmaker y ventana temporal.
+- [x] Límites transaccionales por evento, mercado, deporte, bookmaker, grupo de riesgo y exposición total en el ledger LIVE manual.
+- [x] Stop-loss conservador: pérdida realizada + stake propuesto no puede exceder 3 % de equity en 24 h ni 6 % en 7 días; cuatro pérdidas consecutivas bloquean nuevas apuestas.
+- [ ] Parametrización y revisión de límites por perfil, sin permitir relajación automática ni cambiar límites por aprendizaje.
 - [x] Guard de drawdown peak-to-current con validación de equity y umbral; circuit breaker determinista.
 - [x] Límites de exposición por grupos de riesgo explícitos; el motor no infiere correlaciones.
 - [ ] Catálogo/versionado de buckets y límites de concentración multi-bucket.
@@ -36,7 +38,9 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 - [ ] Recuperación controlada de estados huérfanos; no se corrigen saldos automáticamente.
 - [ ] Tests instrumentados de migración 1→2→3, concurrencia, duplicados y liquidaciones con fixtures deterministas.
 - [x] Bankroll Bwin completo con baseline, movimientos append-only, ajustes firmados y consulta de balance disponible.
-- [x] Stake con Kelly 0,25× y límites iniciales por apuesta/evento/exposición total, revalidados en transacción Room.
+- [x] Stake con Kelly 0,25× y límites por apuesta/evento/deporte/mercado/bookmaker/grupo de riesgo/exposición total, revalidados en transacción Room.
+- [x] Límites temporales de pérdidas 24 h/7 días y racha de cuatro pérdidas, comprobados dentro de la transacción de aceptación.
+- [ ] Revalidación de cuota Bwin actual dentro de la transacción final; el preflight de repositorio está implementado, falta cerrar atomicidad con el quote actual.
 
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.

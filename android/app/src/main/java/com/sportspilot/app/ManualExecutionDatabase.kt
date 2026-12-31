@@ -40,7 +40,9 @@ data class ManualExecutionRecord(
     val outcome: String? = null,
     val grossReturn: Double? = null,
     val netProfit: Double? = null,
-    val resultSourceId: String? = null
+    val resultSourceId: String? = null,
+    @ColumnInfo(defaultValue = "''") val sportId: String = "",
+    @ColumnInfo(defaultValue = "''") val riskGroupId: String = ""
 )
 
 @Entity(tableName = "manual_execution_events", indices = [Index(value = ["executionId", "createdAtMs"])])
@@ -125,6 +127,18 @@ interface ManualExecutionDao {
     suspend fun openStakeTotal(): Double
     @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId")
     suspend fun openStakeForEvent(eventId: String): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND sportId = :sportId")
+    suspend fun openStakeForSport(sportId: String): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND marketId = :marketId")
+    suspend fun openStakeForMarket(marketId: String): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND bookmakerId = :bookmakerId")
+    suspend fun openStakeForBookmaker(bookmakerId: String): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND riskGroupId = :riskGroupId")
+    suspend fun openStakeForRiskGroup(riskGroupId: String): Double
+    @Query("SELECT COALESCE(SUM(-netProfit), 0.0) FROM manual_executions WHERE settledAtMs >= :sinceMs AND netProfit < 0")
+    suspend fun realizedLossSince(sinceMs: Long): Double
+    @Query("SELECT * FROM manual_executions WHERE settledAtMs IS NOT NULL AND status IN ('settled_won','settled_lost') ORDER BY settledAtMs DESC LIMIT :limit")
+    suspend fun recentBinarySettlements(limit: Int): List<ManualExecutionRecord>
     @Query("SELECT * FROM manual_executions WHERE executionId = :executionId LIMIT 1")
     suspend fun execution(executionId: String): ManualExecutionRecord?
     @Query("SELECT * FROM manual_executions WHERE decisionKey = :decisionKey LIMIT 1")
@@ -183,12 +197,27 @@ interface ManualExecutionDao {
         val currentBalance = account.openingBalance + ledgerDelta()
         val openTotal = openStakeTotal()
         val eventOpen = openStakeForEvent(record.eventId)
+        val sportOpen = openStakeForSport(record.sportId)
+        val marketOpen = openStakeForMarket(record.marketId)
+        val bookmakerOpen = openStakeForBookmaker(record.bookmakerId)
+        val riskGroupOpen = openStakeForRiskGroup(record.riskGroupId)
         val equity = currentBalance + openTotal
-        if (!equity.isFinite() || equity <= 0.0 || record.acceptedStake > currentBalance + 1e-8 ||
+        val dailyLoss = realizedLossSince(record.createdAtMs - 24L * 60L * 60L * 1000L)
+        val weeklyLoss = realizedLossSince(record.createdAtMs - 7L * 24L * 60L * 60L * 1000L)
+        val consecutiveLosses = recentBinarySettlements(4).takeWhile { (it.netProfit ?: 0.0) < 0.0 }.size
+        if (!equity.isFinite() || equity <= 0.0 || record.sportId.isBlank() || record.riskGroupId.isBlank() ||
+            record.acceptedStake > currentBalance + 1e-8 ||
             record.acceptedStake > record.proposedStake + 1e-8 ||
             record.acceptedStake > equity * 0.02 + 1e-8 ||
             openTotal + record.acceptedStake > equity * 0.20 + 1e-8 ||
-            eventOpen + record.acceptedStake > equity * 0.05 + 1e-8
+            eventOpen + record.acceptedStake > equity * 0.05 + 1e-8 ||
+            sportOpen + record.acceptedStake > equity * 0.10 + 1e-8 ||
+            marketOpen + record.acceptedStake > equity * 0.08 + 1e-8 ||
+            bookmakerOpen + record.acceptedStake > equity * 0.15 + 1e-8 ||
+            riskGroupOpen + record.acceptedStake > equity * 0.05 + 1e-8 ||
+            dailyLoss + record.acceptedStake > equity * 0.03 + 1e-8 ||
+            weeklyLoss + record.acceptedStake > equity * 0.06 + 1e-8 ||
+            consecutiveLosses >= 4
         ) error("bankroll_risk_limit_or_insufficient_available_balance")
         insertExecution(record)
         insertEvent(event)
@@ -230,7 +259,7 @@ interface ManualExecutionDao {
         ManualOpportunityDispositionRecord::class, ManualLedgerEntryRecord::class,
         ManualLearnerObservationRecord::class, BankrollAccountRecord::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class ManualExecutionDatabase : RoomDatabase() {
@@ -255,12 +284,22 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS bankroll_accounts (accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)")
             }
         }
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN sportId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE manual_executions ADD COLUMN riskGroupId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_sportId_status ON manual_executions(sportId, status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_marketId_status ON manual_executions(marketId, status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_bookmakerId_status ON manual_executions(bookmakerId, status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_executions_riskGroupId_status ON manual_executions(riskGroupId, status)")
+            }
+        }
         @Volatile private var instance: ManualExecutionDatabase? = null
         fun get(context: android.content.Context): ManualExecutionDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, ManualExecutionDatabase::class.java, "sportspilot_manual_execution.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
             }
     }
 }

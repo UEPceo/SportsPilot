@@ -282,7 +282,7 @@ private fun FootballResearchScanCard() {
                 )
             } else {
                 rows.forEach { row ->
-                    HorizontalDivider()
+                    androidx.compose.material3.HorizontalDivider()
                     Text("${row.home} – ${row.away}", style = MaterialTheme.typography.titleSmall)
                     Text(
                         java.time.Instant.ofEpochMilli(row.kickoffAtMs).toString(),

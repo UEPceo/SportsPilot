@@ -70,7 +70,7 @@ jobs:
           script: gradle --no-daemon --no-parallel --max-workers=2 connectedDebugAndroidTest
       - name: Capture Android diagnostics on failure
         if: failure()
-        run: adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true
+        run: timeout 30s adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true
       - name: Publish installable debug APK
         if: always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4

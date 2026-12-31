@@ -6,6 +6,7 @@ from sportspilot_research.football_data import MatchResult
 from sportspilot_research.walk_forward import (
     build_walk_forward_predictions,
     evaluate_walk_forward,
+    report_to_dict,
 )
 
 
@@ -60,6 +61,7 @@ def test_walk_forward_calibration_and_holdout_are_chronological():
     assert report.validation_status == (
         "probability_holdout_only_not_market_edge_or_profit_validation"
     )
+    assert report_to_dict(report)["calibration_cutoff"].endswith("+00:00")
 
 
 def test_walk_forward_excludes_results_without_availability_timestamp():

@@ -146,6 +146,28 @@ pub fn evaluate_request(request: EvaluateRequest) -> EvaluateResponse {
         Err(_) => EvaluateResponse::rejected("invalid_risk_input"),
     }
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct InPlayEvaluateRequest {
+    pub position: crate::in_play::OpenPosition,
+    pub snapshot: crate::in_play::InPlaySnapshot,
+    pub policy: crate::in_play::InPlayPolicy,
+}
+pub fn evaluate_in_play_json(input: &str) -> String {
+    let result = std::panic::catch_unwind(|| {
+        let request = serde_json::from_str::<InPlayEvaluateRequest>(input)
+            .map_err(|_| "invalid_in_play_request")?;
+        let decision = crate::in_play::evaluate_in_play(
+            request.position, request.snapshot, request.policy
+        ).map_err(|_| "invalid_in_play_input")?;
+        serde_json::to_string(&decision).map_err(|_| "in_play_serialization_error")
+    });
+    match result {
+        Ok(Ok(json)) => json,
+        _ => r#"{ "error":"in_play_evaluation_failed_closed" }"#.to_owned(),
+    }
+}
+
 pub fn evaluate_json(input: &str) -> String {
     let result = std::panic::catch_unwind(|| {
         let request = serde_json::from_str::<EvaluateRequest>(input).map_err(|_| "invalid_request")?;

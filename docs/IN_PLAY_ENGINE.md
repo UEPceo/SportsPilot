@@ -1,21 +1,13 @@
 # In-play position management
 
-## Purpose
-The Rust In-Play Decision Engine continuously re-evaluates an already-open position using a fresh event-state snapshot and an eligible in-play model. It emits one of four operational recommendations: add bounded exposure, close at the available cash-out value, hold to settlement, or suspend management because the evidence is stale/unavailable. A finished event transitions to verified settlement.
+The Rust decision core evaluates an open position using an in-play probability, uncertainty, current odds, transaction costs, quote freshness, event-state freshness and available risk capacity. It returns add exposure, close (only if a cash-out quote is supplied), hold or suspend. It never executes a bookmaker action.
 
-## Decision inputs
-Each decision is tied to a position ID, monotonically increasing event sequence, observation timestamp and stable state-evidence ID. The snapshot carries match phase, minute, score, red cards, updated conditional win probability, model uncertainty, current odds, quote/model ages, market state and feed health. The probability is supplied by a sport/market-specific in-play model; the engine does not infer a probability delta directly from a goal, card or scoreline.
+## Android persistence and model separation
+Room v7 stores normalized event-state snapshots with source identity, provider sequence, observation/receipt timestamps and a SHA-256 evidence identity. Unique event+sequence constraints reject conflicting duplicate updates and the ingestion boundary rejects out-of-order state.
 
-## Decision policy
-- Conservative probability = clamp(updated probability - uncertainty_z × standard error, 0, 1).
-- Expected hold value = conservative probability × original position's gross winning payout.
-- Close only when a valid cash-out is available and its net value exceeds expected hold value plus the configured close advantage.
-- Add only when incremental net EV at current odds after per-unit costs clears the threshold and the stake is within max-additional, bankroll-fraction and remaining event-risk capacity.
-- Otherwise hold. Stale data, unhealthy feed, suspended market or stale model suspend management and prohibit additions.
-- Finished events await a verified result source; no inferred settlement.
+Model registry records now carry an explicit `modelKind` (`pre_match` by default or `in_play`). A live probability can be persisted only if its model version is approved, explicitly marked `in_play`, matches sport/market, has been trained before prediction time, and is bound to the exact event-state sequence and evidence hash.
 
-## Safety and integration status
-This is deterministic recommendation logic only. It does not submit, amend or cash out bets. It must run in PAPER first and be integrated with timestamped event-state ingestion, a validated in-play model, persistent position history, an atomic exposure reservation and an authorized operator adapter before any execution capability is considered. Repeated event snapshots must be idempotent by position ID + event sequence + evidence digest. A later integration must persist every decision and its inputs for audit.
+The position-management repository loads open PAPER positions, the exact-sequence prediction and current quote, calls Rust through JNI and stores each recommendation idempotently. Recommendations do not mutate PAPER stake, ledger, exposure or settlement. Cash-out remains unavailable until a provider exposes an authorized, timestamped cash-out quote.
 
-## Known limitations
-The current module is a first quantitative policy layer, not a complete in-play runtime. It does not yet include sport-specific hazard models, event feed adapters, cash-out price discovery, bookmaker execution, partial-fill handling, or Kotlin/Room integration. No live performance or profitability is claimed.
+## Remaining integration gates
+No provider-specific live score adapter or in-play probability model is claimed here. The Bwin fixtures client currently handles fixture/market/price data; it does not yet map a verified live scoreboard schema into the normalized event-state contract. A provider adapter must be implemented against approved documentation and credentials. A sport/market in-play model must pass independent chronological OOS calibration and net-value validation before it can be approved. A foreground Android session or another provider-supported push channel is needed for sub-minute monitoring; WorkManager's periodic background cadence is not suitable. Until those are present, this code is a persisted integration boundary, not a continuous live monitor.

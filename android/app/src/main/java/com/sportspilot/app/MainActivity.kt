@@ -99,7 +99,7 @@ private fun SportsPilotApp() {
                 }
                 when (page) {
                     "Inicio" -> SportsPilotHome()
-                    "Oportunidades" -> { PageHeading("Oportunidades", "Valor esperado, precio y riesgo."); ManualExecutionCard() }
+                    "Oportunidades" -> { PageHeading("Oportunidades", "Análisis de partidos, precio y riesgo."); FootballResearchScanCard(); ManualExecutionCard() }
                     "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard() }
                     "Riesgo" -> { PageHeading("Bankroll & Risk", "Saldo completo y exposición abierta."); BankrollCard() }
                     "Lab" -> SportsPilotLab()
@@ -206,6 +206,7 @@ private fun SportsPilotHome() {
                 }
             }
         }
+        FootballResearchScanCard()
         androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF1A3825)),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
             Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
                 Text("↗",color=androidx.compose.ui.graphics.Color(0xFF8BD450),style=MaterialTheme.typography.headlineMedium)
@@ -214,6 +215,107 @@ private fun SportsPilotHome() {
                     Text("Probabilidad calibrada, edge neto, riesgo y evidencia auditable.",color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
                 }
             }
+        }
+    }
+}
+
+
+private data class ResearchFixtureRow(
+    val fixtureId: String,
+    val home: String,
+    val away: String,
+    val kickoffAtMs: Long,
+    val estimate: FootballDataMatchEstimate?
+)
+
+@Composable
+private fun FootballResearchScanCard() {
+    val context = LocalContext.current
+    val database = remember { SportsPilotDatabase.get(context) }
+    var rows by remember { mutableStateOf(emptyList<ResearchFixtureRow>()) }
+    var scannedAt by remember { mutableStateOf(0L) }
+    var fixtureCount by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val result = withContext(Dispatchers.IO) {
+                val fixtures = database.dao().fixturesForSport("soccer_spain_la_liga")
+                val upcoming = fixtures.mapNotNull { fixture ->
+                    val json = runCatching { org.json.JSONObject(fixture.rawJson) }.getOrNull()
+                        ?: return@mapNotNull null
+                    val status = json.optString("status").uppercase()
+                    if (status !in setOf("SCHEDULED", "TIMED")) return@mapNotNull null
+                    val kickoff = runCatching {
+                        java.time.Instant.parse(json.optString("utcDate")).toEpochMilli()
+                    }.getOrNull() ?: return@mapNotNull null
+                    if (kickoff <= now) return@mapNotNull null
+                    ResearchFixtureRow(
+                        fixture.fixtureId,
+                        json.optString("homeTeam").ifBlank { "Local" },
+                        json.optString("awayTeam").ifBlank { "Visitante" },
+                        kickoff,
+                        FootballDataFeatureEngine.estimateFromRecords(fixtures, fixture.fixtureId, now)
+                    )
+                }.sortedBy { it.kickoffAtMs }.take(12)
+                Triple(upcoming, fixtures.size, now)
+            }
+            rows = result.first
+            fixtureCount = result.second
+            scannedAt = result.third
+            delay(30_000)
+        }
+    }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Escáner de LaLiga · contexto estadístico", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Partidos y probabilidades Poisson calculadas con resultados previos disponibles en el dispositivo. Este baseline es de investigación: no es un modelo aprobado ni una recomendación de apuesta.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text("Fixtures almacenados: $fixtureCount · próximos partidos analizados: ${rows.size}")
+            if (rows.isEmpty()) {
+                Text(
+                    "Sin partidos futuros disponibles. Actualiza football-data.org en Ajustes → Conexiones. Si ya hay calendario, comprueba la sincronización de temporada y competición.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                rows.forEach { row ->
+                    HorizontalDivider()
+                    Text("${row.home} – ${row.away}", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        java.time.Instant.ofEpochMilli(row.kickoffAtMs).toString(),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    val estimate = row.estimate
+                    if (estimate == null) {
+                        Text(
+                            "Contexto insuficiente: faltan resultados previos válidos de ambos equipos.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            MetricValue("1 · Local", "%.1f%%".format(java.util.Locale.US, estimate.homeProbability * 100.0))
+                            MetricValue("X · Empate", "%.1f%%".format(java.util.Locale.US, estimate.drawProbability * 100.0))
+                            MetricValue("2 · Visitante", "%.1f%%".format(java.util.Locale.US, estimate.awayProbability * 100.0))
+                        }
+                        Text(
+                            "Muestra: ${estimate.trainingMatches} partidos · local ${estimate.homeVenueMatches} · visitante ${estimate.awayVenueMatches}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+            if (scannedAt > 0L) {
+                Text("Último análisis: ${java.time.Instant.ofEpochMilli(scannedAt)}", style = MaterialTheme.typography.labelSmall)
+            }
+            Text(
+                "Estado LIVE: sin recomendación hasta disponer de modelo aprobado y cuota ejecutable autorizada, fresca y reconciliable.",
+                color = MaterialTheme.colorScheme.secondary,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }

@@ -35,7 +35,7 @@ class FeatureVector:
     event_id: str
     decision_at: datetime
     values: Mapping[str, float]
-    source_records: Mapping[str, tuple[str, str]]
+    source_records: Mapping[str, tuple[str, str, str, str, str]]
     schema_sha256: str
     snapshot_sha256: str
 
@@ -113,7 +113,7 @@ def build_feature_vector(
         if spec.maximum is not None and numeric > spec.maximum:
             raise ValueError(f"feature above allowed range: {spec.key}")
         values[spec.key] = numeric
-        records[spec.key] = (selected.provider_id, selected.provider_record_id)
+        records[spec.key] = (\n            selected.provider_id,\n            selected.provider_record_id,\n            selected.published_at.isoformat(),\n            selected.observed_at.isoformat(),\n            selected.received_at.isoformat(),\n        )
 
     schema_payload = [
         {"key": spec.key, "required": spec.required, "max_age_ms": int(spec.max_age.total_seconds() * 1000),

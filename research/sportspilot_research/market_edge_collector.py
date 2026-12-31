@@ -488,7 +488,9 @@ class OddsApiClient:
             if error.code == 429:
                 self._remaining_credits = 0
                 raise RuntimeError("The Odds API rate or usage limit was reached (HTTP 429)") from None
-            raise RuntimeError(f"The Odds API HTTP {error.code}") from None
+            # A server-side error can occur after request accounting; never reuse stale quota.
+            self._remaining_credits = None
+            raise RuntimeError(f"The Odds API HTTP {error.code}; quota state must be refreshed") from None
         except (URLError, TimeoutError, OSError, json.JSONDecodeError):
             if quota_cost > 0:
                 self._remaining_credits = None

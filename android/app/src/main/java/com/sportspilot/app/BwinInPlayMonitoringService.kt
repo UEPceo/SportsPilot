@@ -123,6 +123,21 @@ class BwinInPlayMonitoringService : Service() {
                         }
                     } catch (error: CancellationException) {
                         throw error
+                    } catch (error: BwinApiException) {
+                        ErrorTraceRepository(dao).record(
+                            component = "bwin_inplay_monitor",
+                            operation = "poll_sport",
+                            errorCode = if (error.retryable) "bwin_inplay_api_retryable" else "bwin_inplay_api_permanent",
+                            severity = if (error.retryable) "warning" else "critical",
+                            retryable = error.retryable,
+                            safeMessage = "Bwin in-play API request failed; response details intentionally omitted.",
+                            nowMs = System.currentTimeMillis(),
+                            correlationId = correlation
+                        )
+                        if (!error.retryable) {
+                            stopSelf()
+                            return
+                        }
                     } catch (error: Exception) {
                         ErrorTraceRepository(dao).record(
                             component = "bwin_inplay_monitor",
@@ -136,6 +151,11 @@ class BwinInPlayMonitoringService : Service() {
                             stackDigest = ErrorTraceRepository.stackDigest(error)
                         )
                     }
+                }
+                if (blockedSports.size == sports.size) {
+                    recordError(dao, "bwin_inplay_all_sports_blocked", System.currentTimeMillis())
+                    stopSelf()
+                    return
                 }
                 delay(250L)
             }
@@ -219,6 +239,11 @@ class BwinInPlayMonitoringService : Service() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, false).apply()
         monitorJob?.cancel()
         serviceScope.cancel()
+        if (BwinCredentialStore.load(this) != null &&
+            BwinCredentialStore.isEntainApprovalConfirmed(this)
+        ) {
+            BwinIngestionWorker.schedulePeriodic(this)
+        }
         super.onDestroy()
     }
 

@@ -19,6 +19,7 @@ object BwinPageNormalizer {
         val snapshots = mutableListOf<QuoteSnapshotRecord>()
 
         items.forEach { fixture ->
+            val fixtureOpen = fixture.optBoolean("isOpenForBetting", false)
             val fixtureId = entityId(fixture, "fixture") ?: return@forEach
             fixtures += FixtureRecord(
                 fixtureId = "$sportId:$fixtureId",
@@ -58,7 +59,10 @@ object BwinPageNormalizer {
                             selectionId = scopedSelectionId,
                             priceType = priceType,
                             decimalOdds = odds,
-                            isOpen = !price.optBoolean("isSuspended", false) &&
+                            isOpen = fixtureOpen &&
+                                market.optBoolean("isOpenForBetting", false) &&
+                                option.optBoolean("isOpenForBetting", false) &&
+                                !price.optBoolean("isSuspended", false) &&
                                 !option.optBoolean("isSuspended", false) &&
                                 !market.optBoolean("isSuspended", false),
                             rawJson = raw,

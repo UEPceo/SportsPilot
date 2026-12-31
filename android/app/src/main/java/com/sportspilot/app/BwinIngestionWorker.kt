@@ -40,6 +40,7 @@ class BwinIngestionWorker(
                 var completed = false
                 do {
                     if (isStopped) return Result.retry()
+                    if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
                     val page = client.getFixtures(
                         sportId = sportId,
                         onlyMainMarkets = false,

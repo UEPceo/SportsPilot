@@ -65,7 +65,9 @@ class WalkForwardReport:
 
 def _outcome(match: MatchResult) -> int:
     assert match.home_goals is not None and match.away_goals is not None
-    return 0 if match.home_goals > match.away_goals else 1 if match.home_goals == match.away_goals else 2
+    if match.home_goals > match.away_goals:
+        return 0
+    return 1 if match.home_goals == match.away_goals else 2
 
 
 def _score(probabilities: Sequence[Sequence[float]], outcomes: Sequence[int]) -> ProbabilityScore:
@@ -94,9 +96,8 @@ def _calibration_bins(
     edges = np.linspace(0.0, 1.0, bin_count + 1)
     result: list[CalibrationBin] = []
     for index in range(bin_count):
-        mask = (confidence >= edges[index]) & (
-            confidence <= edges[index + 1] if index == bin_count - 1 else confidence < edges[index + 1]
-        )
+        upper_mask = confidence <= edges[index + 1] if index == bin_count - 1 else confidence < edges[index + 1]
+        mask = (confidence >= edges[index]) & upper_mask
         if mask.any():
             result.append(CalibrationBin(
                 lower=float(edges[index]), upper=float(edges[index + 1]),
@@ -225,7 +226,9 @@ def evaluate_walk_forward(
         temperature=calibrator.temperature,
         raw_test=raw_score,
         calibrated_test=calibrated_score,
-        calibration_bins=_calibration_bins(calibrated, [row.outcome for row in test_rows], calibration_bins),
+        calibration_bins=_calibration_bins(
+            calibrated, [row.outcome for row in test_rows], calibration_bins
+        ),
         excluded_missing_availability=missing,
         excluded_insufficient_history=insufficient,
         validation_status="probability_holdout_only_not_market_edge_or_profit_validation",
@@ -266,7 +269,10 @@ def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:
                     if isinstance(value, bool) or not isinstance(value, int):
                         raise ValueError(f"{key} must be an integer or null")
                     return value
-                if not isinstance(item["status"], str) or not isinstance(item["home_team"], str) or not isinstance(item["away_team"], str):
+                if not all(
+                    isinstance(item[key], str)
+                    for key in ("status", "home_team", "away_team")
+                ):
                     raise ValueError("status and team names must be strings")
                 rows.append(MatchResult(
                     match_id=match_id,

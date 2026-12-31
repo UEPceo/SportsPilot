@@ -61,14 +61,18 @@ class BwinInPlayMonitoringService : Service() {
         val blockedSports = mutableSetOf<String>()
         val startedAt = System.currentTimeMillis()
         try {
-            val sports = client.getSports().items.map { it.optString("id") }.filter { it.isNotBlank() }
+            val sports = client.getSports().items.mapNotNull { item ->
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val name = item.optString("name").ifBlank { item.optString("englishName", id) }
+                id to name
+            }
             if (sports.isEmpty()) {
                 recordError(dao, "bwin_live_sports_empty", startedAt)
                 stopSelf()
                 return
             }
             while (serviceScope.isActive) {
-                for (sportId in sports) {
+                for ((sportId, sportName) in sports) {
                     if (!serviceScope.isActive || sportId in blockedSports) continue
                     val correlation = "bwin-inplay-$sportId-" + System.currentTimeMillis()
                     try {
@@ -88,7 +92,7 @@ class BwinInPlayMonitoringService : Service() {
                         val receivedAt = System.currentTimeMillis()
                         val normalized = BwinPageNormalizer.normalize(sportId, fixtures.items, receivedAt)
                         dao.persistPage(
-                            sport = SportRecord(sportId, sportId, receivedAt),
+                            sport = SportRecord(sportId, sportName, receivedAt),
                             fixtures = normalized.fixtures,
                             markets = normalized.markets,
                             quotes = normalized.quotes,

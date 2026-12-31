@@ -25,3 +25,12 @@ For mutually exclusive markets such as football 1X2, calibrate the complete prob
 
 ## Interpretable football 1X2 baseline
 The research package now includes a venue-aware independent-Poisson baseline. It estimates home and away goal intensities from completed historical fixtures, shrinks venue-specific attack and concession rates toward league scoring priors, and converts the joint goal grid into normalized home/draw/away probabilities. Every fixture is evaluated strictly as-of the decision timestamp. The output retains history counts, training sample size, cutoff and model identity. This is a benchmark for later feature models, not an approved production predictor; it must be compared chronologically against no-vig market probabilities and simpler league priors before any promotion.
+
+
+## Walk-forward edge benchmark and segmentation
+
+- The paired 1X2 benchmark scores model probabilities against a contemporaneous multi-source no-vig market reference using multiclass Brier score and log loss, with event-cluster bootstrap intervals for aggregate differences.
+- Segment reporting accepts explicit event labels (for example season, matchday, competition, home/away/favourite profile or market segment) and calculates the same paired scores within each group.
+- Every segment is retained in the report. Groups below the configured minimum sample are marked underpowered rather than silently discarded or treated as evidence of edge.
+- Segment labels must come from the same historical event records used to construct the walk-forward observations. The evaluator does not fetch results, construct market consensus, prove source independence, or prove that upstream features were leakage-free.
+- No historical market snapshot dataset is currently verified. Until timestamped odds and result records are available, reports can only be exercised with fixtures/tests and cannot establish predictive advantage or profitability.

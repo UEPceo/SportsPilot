@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
@@ -149,3 +149,69 @@ def evaluate_edge_benchmark(
         model_beats_market_brier=brier_interval[1] < 0,
         model_beats_market_log_loss=log_interval[1] < 0,
     )
+
+
+@dataclass(frozen=True)
+class SegmentBenchmark:
+    dimension: str
+    value: str
+    sample_size: int
+    minimum_sample_met: bool
+    model: MulticlassScore
+    market: MulticlassScore
+    brier_delta_model_minus_market: float
+    log_loss_delta_model_minus_market: float
+
+
+def evaluate_edge_segments(
+    observations: Sequence[EdgeObservation1X2],
+    segment_labels: Mapping[str, Mapping[str, str]],
+    *,
+    minimum_segment_size: int = 30,
+) -> tuple[SegmentBenchmark, ...]:
+    """Score model and market within caller-supplied temporal segment labels.
+
+    Each event must have labels such as season, matchday, competition or market
+    segment. Small groups are retained and explicitly marked as underpowered;
+    they are never silently dropped or treated as validated evidence.
+    """
+    if not observations:
+        raise ValueError("segment analysis requires observations")
+    if minimum_segment_size < 1:
+        raise ValueError("minimum_segment_size must be positive")
+    event_ids = {row.event_id for row in observations}
+    if set(segment_labels) != event_ids:
+        raise ValueError("segment labels must cover exactly the benchmark event IDs")
+
+    groups: dict[tuple[str, str], list[EdgeObservation1X2]] = defaultdict(list)
+    for row in observations:
+        labels = segment_labels[row.event_id]
+        if not labels:
+            raise ValueError(f"event {row.event_id} has no segment labels")
+        for dimension, value in labels.items():
+            if not dimension.strip() or not value.strip():
+                raise ValueError("segment dimensions and values must be non-empty")
+            groups[(dimension, value)].append(row)
+
+    reports: list[SegmentBenchmark] = []
+    for (dimension, value), rows in sorted(groups.items()):
+        model_p = np.asarray([row.model_probabilities for row in rows], dtype=float)
+        market_p = np.asarray([row.market_probabilities for row in rows], dtype=float)
+        outcomes = np.asarray([row.outcome for row in rows], dtype=int)
+        model_score = _score(model_p, outcomes)
+        market_score = _score(market_p, outcomes)
+        reports.append(
+            SegmentBenchmark(
+                dimension=dimension,
+                value=value,
+                sample_size=len(rows),
+                minimum_sample_met=len(rows) >= minimum_segment_size,
+                model=model_score,
+                market=market_score,
+                brier_delta_model_minus_market=model_score.brier - market_score.brier,
+                log_loss_delta_model_minus_market=(
+                    model_score.log_loss - market_score.log_loss
+                ),
+            )
+        )
+    return tuple(reports)

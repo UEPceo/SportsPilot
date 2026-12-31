@@ -66,3 +66,31 @@ def test_rejects_non_normalized_probabilities():
     row = observation(0, 0)
     with pytest.raises(ValueError, match="sum to one"):
         EdgeObservation1X2(**{**row.__dict__, "model_probabilities": (0.7, 0.2, 0.2)})
+
+
+def test_segment_report_groups_by_season_and_matchday_and_marks_small_samples():
+    rows = [observation(index, index % 3) for index in range(60)]
+    labels = {
+        row.event_id: {
+            "season": "2026-27",
+            "matchday": str(index // 10 + 1),
+        }
+        for index, row in enumerate(rows)
+    }
+    from sportspilot_research.edge_benchmark import evaluate_edge_segments
+
+    reports = evaluate_edge_segments(rows, labels, minimum_segment_size=20)
+    season = next(row for row in reports if row.dimension == "season")
+    matchday = next(row for row in reports if row.dimension == "matchday")
+    assert season.sample_size == 60
+    assert season.minimum_sample_met
+    assert matchday.sample_size == 10
+    assert not matchday.minimum_sample_met
+    assert season.model.brier < season.market.brier
+
+
+def test_segment_report_rejects_missing_or_extra_event_labels():
+    rows = [observation(0, 0), observation(1, 1)]
+    with pytest.raises(ValueError, match="cover exactly"):
+        from sportspilot_research.edge_benchmark import evaluate_edge_segments
+        evaluate_edge_segments(rows, {"event-0": {"season": "2026-27"}})

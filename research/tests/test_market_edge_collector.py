@@ -12,6 +12,7 @@ from sportspilot_research.market_edge_collector import (
     fair_probabilities,
     match_events_exact,
     net_ev,
+    rust_market_quote_inputs,
 )
 
 
@@ -179,3 +180,51 @@ def test_raw_odds_api_storage_requires_explicit_retention_permission(tmp_path):
         )
     finally:
         permitted.close()
+
+
+
+def test_rust_market_contract_requires_complete_independent_approved_source_groups():
+    now = datetime(2026, 12, 31, 15, tzinfo=UTC)
+    observations = []
+    for source, prices in (
+        ("the_odds_api:pinnacle", (2.0, 3.5, 4.0)),
+        ("the_odds_api:bookmaker_b", (2.05, 3.4, 3.9)),
+    ):
+        for selection, odds in zip(("home", "draw", "away"), prices, strict=True):
+            observations.append(_observation(source, selection, odds, now))
+    contract = rust_market_quote_inputs(
+        observations,
+        market_key="bwin:1x2",
+        now=now,
+        max_age=timedelta(seconds=120),
+        approved_reference_sources=frozenset({
+            "the_odds_api:pinnacle",
+            "the_odds_api:bookmaker_b",
+        }),
+    )
+    assert len(contract) == 6
+    assert {item["source_id"] for item in contract} == {
+        "the_odds_api:pinnacle",
+        "the_odds_api:bookmaker_b",
+    }
+    assert all(item["reference_eligible"] for item in contract)
+    assert all(item["event_id"] == "canonical-1" for item in contract)
+    assert all(item["market_key"] == "bwin:1x2" for item in contract)
+
+
+def test_rust_market_contract_fails_closed_when_delay_is_unknown():
+    now = datetime(2026, 12, 31, 15, tzinfo=UTC)
+    observations = [
+        Observation(**{**_observation("the_odds_api:pinnacle", selection, odds, now).__dict__,
+                       "delayed": None, "market_status": "unknown"})
+        for selection, odds in zip(("home", "draw", "away"), (2.0, 3.5, 4.0), strict=True)
+    ]
+    contract = rust_market_quote_inputs(
+        observations,
+        market_key="bwin:1x2",
+        now=now,
+        max_age=timedelta(seconds=120),
+        approved_reference_sources=frozenset({"the_odds_api:pinnacle"}),
+    )
+    assert len(contract) == 3
+    assert not any(item["reference_eligible"] for item in contract)

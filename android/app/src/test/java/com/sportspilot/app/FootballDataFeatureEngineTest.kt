@@ -58,12 +58,13 @@ class FootballDataFeatureEngineTest {
                 hg = 2, ag = 0
             )
         }
+        rows += match(201, "2026-11-20T15:00:00Z", 50, 2, 1, 1)
         rows += match(200, "2025-08-01T15:00:00Z", 1, 2, 0, 4)
         rows += match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
         val result = FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf)
         assertNotNull(result)
         result!!
-        assertEquals(6, result.trainingMatches)
+        assertEquals(7, result.trainingMatches)
         assertEquals(5, result.homeRecentMatches)
         assertEquals(3.0, result.homeRecentPointsPerMatch, 1e-8)
         assertEquals(2.0, result.homeRecentGoalDifferencePerMatch, 1e-8)

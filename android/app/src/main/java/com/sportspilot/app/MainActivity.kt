@@ -284,7 +284,7 @@ private fun FootballResearchScanCard() {
             )
             Text("Fixtures almacenados: $fixtureCount · próximos partidos: ${rows.size}")
             Button(
-                enabled = !busy && rows.isNotEmpty() && OddsApiCredentialStore.load(context).isNullOrBlank().not(),
+                enabled = !busy && rows.isNotEmpty() && runCatching { OddsApiCredentialStore.load(context) }.getOrNull().isNullOrBlank().not(),
                 onClick = {
                     scope.launch {
                         busy = true

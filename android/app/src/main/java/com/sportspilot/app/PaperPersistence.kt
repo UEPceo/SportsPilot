@@ -71,4 +71,4 @@ data class PaperReservationLimits(
     val maxMarketExposure: Double, val maxBookmakerExposure: Double, val maxRiskGroupExposure: Double,
     val maxQuoteAgeMs: Long, val maxRequestLatencyMs: Long
 )
-private fun Double?.orZero(): Double = this ?: 0.0
+internal fun Double?.orZero(): Double = this ?: 0.0

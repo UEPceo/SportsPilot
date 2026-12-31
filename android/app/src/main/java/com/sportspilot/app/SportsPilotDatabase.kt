@@ -131,6 +131,8 @@ interface SportsPilotDao {
     suspend fun upsertRuntimeError(record: RuntimeErrorRecord)
     @Query("SELECT * FROM runtime_errors WHERE fingerprint = :fingerprint LIMIT 1")
     suspend fun runtimeError(fingerprint: String): RuntimeErrorRecord?
+    @Query("SELECT COUNT(*) FROM runtime_errors WHERE resolvedAtMs IS NULL")
+    suspend fun unresolvedRuntimeErrorCount(): Int
     @Query("SELECT * FROM runtime_errors WHERE resolvedAtMs IS NULL ORDER BY lastSeenAtMs DESC LIMIT :limit")
     suspend fun unresolvedRuntimeErrors(limit: Int): List<RuntimeErrorRecord>
     @Query("UPDATE runtime_errors SET resolvedAtMs = :resolvedAtMs WHERE fingerprint = :fingerprint AND resolvedAtMs IS NULL")

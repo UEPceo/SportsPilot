@@ -43,6 +43,7 @@ def test_sports_request_uses_partner_headers_and_returns_items():
     page = api.get_sports()
     assert page.count == 1
     assert page.items[0]["id"] == 4
+    assert page.raw_response == b'{"items":[{"id":4,"name":[{"text":"Football"}]}],"count":1,"type":"Full"}'
     assert calls[0][1]["AccessId"] == "test-access"
     assert calls[0][1]["AccessIdToken"] == "test-token"
     assert calls[0][0].startswith("https://sportsapi.bwin.es/offer/api/es/sports")

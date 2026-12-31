@@ -130,7 +130,8 @@ interface SportsPilotDao {
         if (decision.idempotencyKey.isBlank() || !decision.stake.isFinite() || decision.stake <= 0.0 ||
             decision.createdAtMs <= 0L || listOf(limits.maxTotalExposure, limits.maxEventExposure,
             limits.maxSportExposure, limits.maxMarketExposure, limits.maxBookmakerExposure,
-            limits.maxRiskGroupExposure).any { !it.isFinite() || it < 0.0 }) return false
+            limits.maxRiskGroupExposure).any { !it.isFinite() || it < 0.0 } ||
+            limits.maxQuoteAgeMs < 0L || limits.maxRequestLatencyMs < 0L) return false
         if (!decision.fairProbability.isFinite() || decision.fairProbability !in 0.0..1.0 ||
             !decision.modelProbability.isFinite() || decision.modelProbability !in 0.0..1.0 ||
             !decision.marketEdge.isFinite() || !decision.executableOdds.isFinite() ||
@@ -140,14 +141,18 @@ interface SportsPilotDao {
         val prediction = eligiblePrediction(decision.predictionId) ?: return false
         if (prediction.quoteKey != decision.quoteKey || prediction.eventId != decision.eventId ||
             prediction.sportId != decision.sportId || prediction.marketId != decision.marketId ||
-            prediction.selectionId != decision.selectionId || prediction.bookmakerId != decision.bookmakerId) return false
+            prediction.selectionId != decision.selectionId || prediction.bookmakerId != decision.bookmakerId ||
+            ledgerEntry.amount != decision.stake || ledgerEntry.kind != "stake_debit" ||
+            ledgerEntry.betId != decision.idempotencyKey) return false
         val currentQuote = quote(decision.quoteKey) ?: return false
-        if (!currentQuote.isOpen || currentQuote.decimalOdds != decision.executableOdds ||
+        if (!currentQuote.isOpen || currentQuote.marketId != prediction.providerMarketId ||
+            currentQuote.selectionId != prediction.selectionId || currentQuote.decimalOdds != decision.executableOdds ||
             currentQuote.lastSeenAtMs > decision.createdAtMs ||
             decision.createdAtMs - currentQuote.lastSeenAtMs > limits.maxQuoteAgeMs) return false
         val account = paperAccount(decision.runtimeId) ?: return false
         val circuit = paperCircuit(decision.runtimeId) ?: return false
-        if (circuit.isTripped || account.bankrollBalance < decision.stake ||
+        if (circuit.isTripped || !account.bankrollBalance.isFinite() || account.bankrollBalance < decision.stake ||
+            !account.totalExposure.isFinite() || account.totalExposure < 0.0 ||
             account.totalExposure + decision.stake > limits.maxTotalExposure) return false
         if (paperExposure("event", decision.eventId)?.amount.orZero() + decision.stake > limits.maxEventExposure ||
             paperExposure("sport", decision.sportId)?.amount.orZero() + decision.stake > limits.maxSportExposure ||

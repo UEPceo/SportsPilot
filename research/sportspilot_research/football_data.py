@@ -12,6 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+
 BASE_URL = "https://api.football-data.org/v4"
 COMPETITION_CODE = "PD"
 

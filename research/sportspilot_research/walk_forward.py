@@ -241,6 +241,15 @@ def report_to_dict(report: WalkForwardReport) -> dict[str, Any]:
     return payload
 
 
+def _optional_int(item: dict[str, Any], key: str) -> int | None:
+    value = item[key]
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} must be an integer or null")
+    return value
+
+
 def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:
     """Load normalized provider records; last_updated is mandatory for leakage controls."""
     required = {
@@ -263,13 +272,6 @@ def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:
                 if match_id in seen:
                     raise ValueError(f"duplicate match_id: {match_id}")
                 seen.add(match_id)
-                def optional_int(key: str) -> int | None:
-                    value = item[key]
-                    if value is None:
-                        return None
-                    if isinstance(value, bool) or not isinstance(value, int):
-                        raise ValueError(f"{key} must be an integer or null")
-                    return value
                 if not all(
                     isinstance(item[key], str)
                     for key in ("status", "home_team", "away_team")
@@ -279,13 +281,13 @@ def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:
                     match_id=match_id,
                     utc_date=_timestamp(item["utc_date"], "utc_date", required=True),
                     status=item["status"],
-                    matchday=optional_int("matchday"),
-                    home_team_id=optional_int("home_team_id"),
+                    matchday=_optional_int(item, "matchday"),
+                    home_team_id=_optional_int(item, "home_team_id"),
                     home_team=item["home_team"],
-                    away_team_id=optional_int("away_team_id"),
+                    away_team_id=_optional_int(item, "away_team_id"),
                     away_team=item["away_team"],
-                    home_goals=optional_int("home_goals"),
-                    away_goals=optional_int("away_goals"),
+                    home_goals=_optional_int(item, "home_goals"),
+                    away_goals=_optional_int(item, "away_goals"),
                     last_updated=_timestamp(item["last_updated"], "last_updated"),
                 ))
             except (json.JSONDecodeError, TypeError, ValueError) as exc:

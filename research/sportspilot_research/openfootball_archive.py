@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+
 BASE_URL = "https://raw.githubusercontent.com/openfootball/espana/master"
 SEASONS = tuple(
     f"{year}-{str(year + 1)[-2:]}" for year in range(2012, 2027)

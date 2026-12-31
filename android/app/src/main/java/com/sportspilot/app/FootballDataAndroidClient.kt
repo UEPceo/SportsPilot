@@ -52,7 +52,7 @@ object FootballDataCredentialStore {
     }
 }
 
-data class FootballDataSnapshot(val season: Int, val standings: List<String>, val matches: Int, val finishedMatches: Int, val upcomingMatches: Int)
+data class FootballDataSnapshot(val season: Int, val standings: List<String>, val fixtures: List<FixtureRecord>, val matches: Int, val finishedMatches: Int, val upcomingMatches: Int)
 
 class FootballDataAndroidClient(private val token: String) {
     init { require(token.isNotBlank()) { "Introduce el token de football-data.org." } }
@@ -91,9 +91,26 @@ class FootballDataAndroidClient(private val token: String) {
         val matchesPayload = get("/competitions/PD/matches?season=$seasonStartYear")
         val matches = matchesPayload.optJSONArray("matches") ?: throw IllegalStateException("La respuesta no contiene partidos.")
         var finished = 0; var upcoming = 0
-        for (i in 0 until matches.length()) when (matches.optJSONObject(i)?.optString("status")) {
-            "FINISHED" -> finished++; "SCHEDULED", "TIMED", "IN_PLAY", "PAUSED" -> upcoming++
+        val observedAt = System.currentTimeMillis()
+        val fixtures = (0 until matches.length()).mapNotNull { index ->
+            val match = matches.optJSONObject(index) ?: return@mapNotNull null
+            val matchId = match.optLong("id", -1L)
+            if (matchId <= 0L) return@mapNotNull null
+            val home = match.optJSONObject("homeTeam") ?: JSONObject()
+            val away = match.optJSONObject("awayTeam") ?: JSONObject()
+            val score = match.optJSONObject("score")?.optJSONObject("fullTime") ?: JSONObject()
+            val status = match.optString("status", "UNKNOWN")
+            if (status == "FINISHED") finished++
+            if (status in setOf("SCHEDULED", "TIMED", "IN_PLAY", "PAUSED")) upcoming++
+            val raw = JSONObject().put("provider", "football-data.org").put("competition", "PD")
+                .put("season", seasonStartYear).put("matchId", matchId).put("utcDate", match.optString("utcDate"))
+                .put("status", status).put("matchday", match.optInt("matchday"))
+                .put("homeTeamId", home.optLong("id", -1L)).put("homeTeam", home.optString("name"))
+                .put("awayTeamId", away.optLong("id", -1L)).put("awayTeam", away.optString("name"))
+                .put("homeGoals", if (score.isNull("home")) JSONObject.NULL else score.optInt("home"))
+                .put("awayGoals", if (score.isNull("away")) JSONObject.NULL else score.optInt("away"))
+            FixtureRecord("football-data:$matchId", "soccer_spain_la_liga", raw.toString(), observedAt)
         }
-        return FootballDataSnapshot(seasonStartYear, rows, matches.length(), finished, upcoming)
+        return FootballDataSnapshot(seasonStartYear, rows, fixtures, matches.length(), finished, upcoming)
     }
 }

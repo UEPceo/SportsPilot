@@ -56,7 +56,7 @@ LIVE con ejecución manual es el único modo operativo visible: SportsPilot reco
 - [ ] Medición operativa de latencia y cobertura con cuenta Bwin autorizada.
 - [ ] Evaluación de viabilidad Bwin; no scraping ni automatización no autorizada.
 
-## P5 — Modelos y Value Engine
+## P4.5 — Inteligencia futbolística LaLiga\n- [x] Adaptador Python read-only para football-data.org (clasificación, calendario/resultados y forma reciente as-of), token externo y presupuesto de 10 peticiones/minuto.\n- [ ] Canary real con cuenta gratuita, validación de cobertura/latencia y atribución visible.\n- [ ] Persistencia inmutable de snapshots deportivos y estado de frescura en Room/feature store.\n- [ ] Variables de forma local/visitante, descanso, congestión y fuerza de calendario.\n- [ ] Fuentes autorizadas separadas para lesiones, sanciones, alineaciones confirmadas y estadísticas avanzadas.\n- [ ] Ablation walk-forward de cada grupo de features; ninguna mejora entra al modelo sin evidencia OOS.\n\n## P5 — Modelos y Value Engine
 - [ ] Baselines por deporte/mercado y modelos predictivos versionados.
 - [x] Estrategia competitiva con evaluación conservadora y ranking por net EV (primitiva Rust inicial implementada).
 - [x] Métricas Brier, log loss, bins de calibración y ECE.

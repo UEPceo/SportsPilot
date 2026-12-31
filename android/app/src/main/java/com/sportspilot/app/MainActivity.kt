@@ -60,12 +60,12 @@ private fun SportsPilotApp() {
                 Text("Quantitative Value Betting", style = MaterialTheme.typography.titleMedium)
                 Card {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Runtime status", style = MaterialTheme.typography.titleMedium)
-                        Text("PAPER: DATA INGESTION ONLY")
-                        Text("LIVE: DISABLED")
-                        Text("No simulated bet is created until a validated model prediction and Rust Risk Engine authorization are connected.")
+                        Text("Modo operativo", style = MaterialTheme.typography.titleMedium)
+                        Text("LIVE · recomendaciones y ejecución manual")
+                        Text("Sin colocación automática de apuestas. Las recomendaciones quedan bloqueadas hasta disponer de datos autorizados y modelos validados.")
                     }
                 }
+                BankrollCard()
                 BwinConnectionCard()
                 ManualExecutionCard()
                 ManualExecutionLifecycleCard()
@@ -134,7 +134,7 @@ private fun BwinConnectionCard() {
                     approved = it
                     BwinCredentialStore.setEntainApprovalConfirmed(context, it)
                 })
-                Text("Tengo aprobación escrita de Entain para investigación, PAPER y almacenamiento.", modifier = Modifier.padding(top = 12.dp))
+                Text("Tengo autorización escrita de Entain para acceder y almacenar los datos usados por SportsPilot.", modifier = Modifier.padding(top = 12.dp))
             }
             Button(
                 enabled = !busy && approved && accessId.isNotBlank() && token.isNotBlank(),
@@ -201,6 +201,81 @@ private fun BwinConnectionCard() {
 
 
 @Composable
+private fun BankrollCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val paperDb = remember { SportsPilotDatabase.get(context) }
+    val manualDb = remember { ManualExecutionDatabase.get(context) }
+    val repository = remember { ManualExecutionRepository(paperDb.dao(), manualDb.dao()) }
+    var snapshot by remember { mutableStateOf(BankrollSnapshot(0.0, 0.0, 0.0, false)) }
+    var amount by remember { mutableStateOf("") }
+    var adjustment by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Introduce el saldo completo actual de tu cuenta Bwin para inicializar el bankroll.") }
+    var busy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            snapshot = withContext(Dispatchers.IO) { repository.bankrollSnapshot() }
+            delay(5_000)
+        }
+    }
+
+    Card {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Bankroll & Risk", style = MaterialTheme.typography.titleLarge)
+            if (snapshot.initialized) {
+                Text("Saldo Bwin registrado: ${"%.2f".format(java.util.Locale.US, snapshot.balance)} €")
+                Text("Exposición abierta: ${"%.2f".format(java.util.Locale.US, snapshot.openStake)} €")
+                Text("Equity estimada: ${"%.2f".format(java.util.Locale.US, snapshot.equity)} €")
+                Text("El saldo disponible ya descuenta los stakes debitados de las apuestas abiertas.")
+                OutlinedTextField(
+                    value = adjustment, onValueChange = { adjustment = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Ajuste de saldo (+ ingreso / − retirada)") }, singleLine = true
+                )
+                OutlinedTextField(
+                    value = reason, onValueChange = { reason = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Motivo del ajuste") }, singleLine = true
+                )
+                Button(enabled = !busy && adjustment.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it != 0.0 } == true && reason.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val delta = adjustment.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            val ok = withContext(Dispatchers.IO) { repository.adjustBankroll(delta, reason, System.currentTimeMillis()) }
+                            status = if (ok) "Ajuste registrado en el ledger." else "Ajuste rechazado: revisa saldo, importe y motivo."
+                            adjustment = ""; reason = ""
+                            snapshot = withContext(Dispatchers.IO) { repository.bankrollSnapshot() }
+                            busy = false
+                        }
+                    }) { Text("Registrar ajuste de cuenta") }
+            } else {
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Saldo completo actual de Bwin (€)") },
+                    singleLine = true
+                )
+                Button(enabled = !busy && amount.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it > 0.0 } == true,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val balance = amount.replace(',', '.').toDoubleOrNull() ?: 0.0
+                            val ok = withContext(Dispatchers.IO) { repository.initializeBankroll(balance, System.currentTimeMillis()) }
+                            status = if (ok) "Bankroll Bwin inicializado. Los movimientos posteriores se registrarán en el ledger."
+                                else "No se pudo inicializar: la cuenta ya existe o el importe no es válido."
+                            snapshot = withContext(Dispatchers.IO) { repository.bankrollSnapshot() }
+                            busy = false
+                        }
+                    }) { Text("Establecer bankroll completo") }
+            }
+            Text("Política inicial: Kelly 0,25× · máximo 2 % por apuesta · 5 % por evento · 20 % de exposición total. El motor bloquea stake sin edge positivo, saldo disponible o capacidad de riesgo.")
+            Text(status, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun ManualExecutionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -211,7 +286,8 @@ private fun ManualExecutionCard() {
     var minimumOdds by remember { mutableStateOf("") }
     var acceptedOdds by remember { mutableStateOf("") }
     var acceptedStake by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Selecciona una oportunidad PAPER abierta y registra el precio realmente aceptado.") }
+    var recommendedStake by remember { mutableStateOf(0.0) }
+    var status by remember { mutableStateOf("Selecciona una oportunidad disponible y registra la cuota y el stake realmente aceptados.") }
     var dispositionReason by remember { mutableStateOf("user_skipped") }
     var observedDispositionOdds by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(emptyList<ManualExecutionRecord>()) }
@@ -231,7 +307,7 @@ private fun ManualExecutionCard() {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Registro de ejecución manual", style = MaterialTheme.typography.titleMedium)
             Text(
-                "SportsPilot no realiza la apuesta. Primero ejecútala en la casa por tu cuenta y después registra aquí la cuota y el importe que la casa haya aceptado. Este registro no modifica el bankroll PAPER.",
+                "SportsPilot recomienda; tú ejecutas en la aplicación oficial de Bwin. Registra aquí la cuota y el importe realmente aceptados. El stake se valida contra el bankroll completo y los límites de riesgo.",
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(
@@ -245,15 +321,15 @@ private fun ManualExecutionCard() {
                 modifier = Modifier.fillMaxWidth(), label = { Text("Cuota observada al descartar (opcional)") }, singleLine = true
             )
             if (decisions.isEmpty()) {
-                Text("No hay decisiones PAPER abiertas disponibles.", style = MaterialTheme.typography.bodySmall)
+                Text("No hay oportunidades elegibles disponibles.", style = MaterialTheme.typography.bodySmall)
             } else {
-                Text("Oportunidades PAPER abiertas", style = MaterialTheme.typography.titleSmall)
+                Text("Oportunidades disponibles", style = MaterialTheme.typography.titleSmall)
                 decisions.forEach { decision ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("${decision.eventId} · ${decision.selectionId}")
                             Text(
-                                "Cuota ref. ${"%.3f".format(java.util.Locale.US, decision.executableOdds)} · Stake máx. ${"%.2f".format(java.util.Locale.US, decision.stake)} · ${decision.bookmakerId}",
+                                "Cuota Bwin/ref. ${"%.3f".format(java.util.Locale.US, decision.executableOdds)} · ${decision.bookmakerId}",
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Text(decision.idempotencyKey.take(16), style = MaterialTheme.typography.labelSmall)
@@ -262,9 +338,16 @@ private fun ManualExecutionCard() {
                             selectedDecisionKey = decision.idempotencyKey
                             minimumOdds = "%.3f".format(java.util.Locale.US,
                                 ManualExecutionPolicy.minimumOdds(decision.modelProbability))
-                            acceptedOdds = ""
-                            acceptedStake = "%.2f".format(java.util.Locale.US, decision.stake)
-                            status = "Oportunidad seleccionada. Introduce el mínimo aprobado y los valores realmente aceptados."
+                            acceptedOdds = "%.3f".format(java.util.Locale.US, decision.executableOdds)
+                            acceptedStake = ""
+                            scope.launch {
+                                recommendedStake = withContext(Dispatchers.IO) {
+                                    ManualExecutionRepository(paperDb.dao(), manualDb.dao())
+                                        .recommendedStake(decision.idempotencyKey, decision.executableOdds)
+                                }
+                                acceptedStake = "%.2f".format(java.util.Locale.US, recommendedStake)
+                            }
+                            status = "Oportunidad seleccionada. Stake calculado sobre el bankroll Bwin y límites de riesgo."
                         }) { Text("Seleccionar") }
                         Button(onClick = {
                             scope.launch {
@@ -299,8 +382,20 @@ private fun ManualExecutionCard() {
                     modifier = Modifier.fillMaxWidth(), label = { Text("Cuota mínima calculada (EV neto ≥ 2 %)") },
                     readOnly = true, singleLine = true
                 )
+                Text("Stake máximo autorizado por Risk Engine: ${"%.2f".format(java.util.Locale.US, recommendedStake)} €")
                 OutlinedTextField(
-                    value = acceptedOdds, onValueChange = { acceptedOdds = it },
+                    value = acceptedOdds, onValueChange = {
+                        acceptedOdds = it
+                        val parsedOdds = it.replace(',', '.').toDoubleOrNull()
+                        if (parsedOdds != null && parsedOdds > 1.0 && selectedDecisionKey.isNotBlank()) {
+                            scope.launch {
+                                recommendedStake = withContext(Dispatchers.IO) {
+                                    ManualExecutionRepository(paperDb.dao(), manualDb.dao())
+                                        .recommendedStake(selectedDecisionKey, parsedOdds)
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Cuota realmente aceptada") }, singleLine = true
                 )
                 OutlinedTextField(

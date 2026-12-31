@@ -1,7 +1,7 @@
 # Roadmap maestro
 
 ## Política operativa
-PAPER continuo es el objetivo de configuración, no una afirmación de que el runtime actual esté ejecutándose de forma continua. Todos los deportes y mercados son el alcance funcional, pero una oportunidad solo podrá evaluarse si dispone de datos válidos y un modelo elegible. Todas las notificaciones estarán habilitadas. LIVE permanece bloqueado; no se ejecutará dinero real.
+LIVE con ejecución manual es el único modo operativo visible: SportsPilot recomienda y el usuario coloca las apuestas en Bwin. No existe colocación automática. Los componentes PAPER/shadow se conservan únicamente como infraestructura interna de investigación, pruebas y reconciliación. El bankroll introducido es el saldo completo de Bwin y gobierna el Risk Engine. No se mostrarán recomendaciones hasta disponer de datos Bwin autorizados, cuotas frescas y modelos aprobados.
 
 ## P0 — Fundamentos y calidad de ingeniería
 - [x] Repositorio, workspace Rust, app Android Compose, paquete Python y definición CI.
@@ -25,7 +25,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Política persistente de reset/rearme manual del circuit breaker.
 - [x] Circuit breaker determinista por racha, drawdown intradía/semanal, error de feed y discrepancia de saldo; [ ] persistencia, rearme manual y pruebas de concurrencia.
 
-## P3 — Persistencia, ledger y reconciliación
+## P3 — Persistencia, ledger, bankroll y reconciliación
 - [x] Room schema v1, DAO y transacciones para catálogo deportivo, eventos, mercados, cuotas actuales, snapshots y estado de sincronización.
 - [x] Room schema v2 y migración 1→2 para registro de modelos y predicciones.
 - [x] Idempotencia de snapshots por contenido y hora de captura; cuotas actuales con clave estable por selección.
@@ -34,7 +34,9 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Liquidación PAPER atómica para won/lost/void/push, con idempotencia, ledger de retorno y liberación de exposición.
 - [x] Reconciliación independiente de balance, stake abierto, liquidaciones, ledger y exposición por dimensión; discrepancias críticas quedan trazadas y bloquean PAPER.
 - [ ] Recuperación controlada de estados huérfanos; no se corrigen saldos automáticamente.
-- [ ] Tests instrumentados de migración, concurrencia, duplicados y liquidaciones con fixtures deterministas.
+- [ ] Tests instrumentados de migración 1→2→3, concurrencia, duplicados y liquidaciones con fixtures deterministas.
+- [x] Bankroll Bwin completo con baseline, movimientos append-only, ajustes firmados y consulta de balance disponible.
+- [x] Stake con Kelly 0,25× y límites iniciales por apuesta/evento/exposición total, revalidados en transacción Room.
 
 ## P4 — Ingesta y normalización deportiva
 - [ ] Contrato provider-neutral, adaptadores autorizados y trazabilidad de origen.

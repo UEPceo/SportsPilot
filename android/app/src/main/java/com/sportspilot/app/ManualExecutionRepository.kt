@@ -10,6 +10,37 @@ sealed interface ManualExecutionResult {
     data class Rejected(val reason: String) : ManualExecutionResult
 }
 
+data class BankrollSnapshot(val balance: Double, val openStake: Double, val equity: Double, val initialized: Boolean)
+
+object BankrollRiskPolicy {
+    const val FRACTIONAL_KELLY = 0.25
+    const val MAX_SINGLE_STAKE_FRACTION = 0.02
+    const val MAX_TOTAL_EXPOSURE_FRACTION = 0.20
+    const val MAX_EVENT_EXPOSURE_FRACTION = 0.05
+
+    fun recommendedStake(
+        balance: Double, openStake: Double, eventOpenStake: Double,
+        probability: Double, odds: Double, commissionRate: Double = 0.0
+    ): Double {
+        if (!balance.isFinite() || balance <= 0.0 || !openStake.isFinite() || openStake < 0.0 ||
+            !eventOpenStake.isFinite() || eventOpenStake < 0.0 ||
+            !probability.isFinite() || probability !in 0.0..1.0 ||
+            !odds.isFinite() || odds <= 1.0 ||
+            !commissionRate.isFinite() || commissionRate < 0.0 || commissionRate >= 1.0
+        ) return 0.0
+        val equity = balance + openStake
+        if (!equity.isFinite() || equity <= 0.0) return 0.0
+        val netProfitPerUnit = (odds - 1.0) * (1.0 - commissionRate)
+        val fullKelly = (probability * netProfitPerUnit - (1.0 - probability)) / netProfitPerUnit
+        if (!fullKelly.isFinite() || fullKelly <= 0.0) return 0.0
+        val kellyStake = equity * fullKelly * FRACTIONAL_KELLY
+        val singleCap = equity * MAX_SINGLE_STAKE_FRACTION
+        val totalRemaining = equity * MAX_TOTAL_EXPOSURE_FRACTION - openStake
+        val eventRemaining = equity * MAX_EVENT_EXPOSURE_FRACTION - eventOpenStake
+        return minOf(kellyStake, singleCap, totalRemaining, eventRemaining, balance).coerceAtLeast(0.0)
+    }
+}
+
 object ManualExecutionPolicy {
     fun evaluate(
         probability: Double, referenceOdds: Double, minimumOdds: Double,
@@ -73,7 +104,8 @@ object ManualExecutionAnalyticsCalculator {
         val totalStake = settledStake + openStake
         val profit = settled.sumOf { it.netProfit ?: 0.0 }
         val ledgerDelta = ledger.sumOf { it.signedDelta }
-        val expectedDelta = profit - openStake
+        val accountAdjustments = ledger.filter { it.kind == "bankroll_adjustment" }.sumOf { it.signedDelta }
+        val expectedDelta = profit - openStake + accountAdjustments
         val issues = mutableListOf<String>()
         fun close(a: Double, b: Double): Boolean =
             a.isFinite() && b.isFinite() && abs(a - b) <= 1e-8 * maxOf(1.0, abs(a), abs(b))
@@ -81,8 +113,9 @@ object ManualExecutionAnalyticsCalculator {
             issues += "invalid_manual_ledger_entry"
         }
         if (ledger.map { it.idempotencyKey }.distinct().size != ledger.size) issues += "duplicate_manual_ledger_key"
-        if (ledger.any { it.kind !in setOf("stake_debit", "settlement_return") ||
-                executions.none { execution -> execution.executionId == it.executionId } }) {
+        if (ledger.any { it.kind !in setOf("stake_debit", "settlement_return", "bankroll_adjustment") ||
+                (it.kind == "bankroll_adjustment" && it.executionId != "__bankroll__") ||
+                (it.kind != "bankroll_adjustment" && executions.none { execution -> execution.executionId == it.executionId }) }) {
             issues += "orphan_or_unknown_manual_ledger_entry"
         }
         if (executions.map { it.decisionKey }.distinct().size != executions.size ||
@@ -163,9 +196,18 @@ class ManualExecutionRepository(
             return ManualExecutionResult.Rejected("paper_opportunity_not_open")
         if (dao.executionForDecision(decisionKey) != null || dao.allDispositions().any { it.decisionKey == decisionKey })
             return ManualExecutionResult.Rejected("manual_decision_already_recorded")
+        val account = dao.bankrollAccount()
+            ?: return ManualExecutionResult.Rejected("bankroll_not_initialized")
+        val balance = account.openingBalance + dao.ledgerDelta()
+        val openStake = dao.openStakeTotal()
+        val eventOpenStake = dao.openStakeForEvent(decision.eventId)
+        val authorizedStake = BankrollRiskPolicy.recommendedStake(
+            balance, openStake, eventOpenStake, decision.modelProbability, decision.executableOdds, commissionRate
+        )
+        if (authorizedStake <= 0.0) return ManualExecutionResult.Rejected("no_positive_edge_or_risk_capacity")
         val reason = ManualExecutionPolicy.evaluate(
             decision.modelProbability, decision.executableOdds, minimumAcceptableOdds,
-            acceptedOdds, decision.stake, acceptedStake, commissionRate
+            acceptedOdds, authorizedStake, acceptedStake, commissionRate
         )
         if (reason != null) return ManualExecutionResult.Rejected(reason)
         val ev = ManualExecutionPolicy.netEv(decision.modelProbability, acceptedOdds, commissionRate)
@@ -175,7 +217,7 @@ class ManualExecutionRepository(
             executionId = id, decisionKey = decisionKey, predictionId = decision.predictionId, bookmakerId = decision.bookmakerId,
             eventId = decision.eventId, marketId = decision.marketId, selectionId = decision.selectionId,
             referenceOdds = decision.executableOdds, minimumAcceptableOdds = minimumAcceptableOdds,
-            acceptedOdds = acceptedOdds, proposedStake = decision.stake, acceptedStake = acceptedStake,
+            acceptedOdds = acceptedOdds, proposedStake = authorizedStake, acceptedStake = acceptedStake,
             conservativeProbability = decision.modelProbability, commissionRate = commissionRate,
             minimumNetEv = 0.02, netEvAtAcceptedPrice = ev, slippageFraction = slippage,
             status = "accepted", createdAtMs = nowMs
@@ -271,6 +313,42 @@ class ManualExecutionRepository(
         } catch (_: Exception) {
             ManualExecutionResult.Rejected("manual_settlement_persistence_failed")
         }
+    }
+
+    suspend fun initializeBankroll(fullAccountBalance: Double, nowMs: Long): Boolean {
+        if (!fullAccountBalance.isFinite() || fullAccountBalance <= 0.0 || nowMs <= 0L) return false
+        return dao.initializeBankroll(BankrollAccountRecord("bwin", fullAccountBalance, nowMs, nowMs))
+    }
+
+    suspend fun bankrollSnapshot(): BankrollSnapshot {
+        val account = dao.bankrollAccount() ?: return BankrollSnapshot(0.0, 0.0, 0.0, false)
+        val balance = account.openingBalance + dao.ledgerDelta()
+        val open = dao.openStakeTotal()
+        return BankrollSnapshot(balance, open, balance + open, true)
+    }
+
+    suspend fun adjustBankroll(delta: Double, reason: String, nowMs: Long): Boolean {
+        if (!delta.isFinite() || delta == 0.0 || reason.isBlank() || reason.length > 200 || nowMs <= 0L) return false
+        val id = sha256("bwin-bankroll|$nowMs|$delta|$reason")
+        val entry = ManualLedgerEntryRecord(
+            entryId = id, idempotencyKey = "bankroll:$id", executionId = "__bankroll__",
+            kind = "bankroll_adjustment", amount = kotlin.math.abs(delta), signedDelta = delta, createdAtMs = nowMs
+        )
+        val event = ManualExecutionEventRecord(
+            eventId = sha256("$id|event"), executionId = "__bankroll__", eventType = "account_adjustment",
+            details = org.json.JSONObject().put("delta", delta).put("reason", reason.trim()).toString(),
+            createdAtMs = nowMs
+        )
+        return dao.recordBankrollAdjustmentAtomically(entry, event)
+    }
+
+    suspend fun recommendedStake(decisionKey: String, odds: Double): Double {
+        val decision = paperDao.paperDecision(decisionKey) ?: return 0.0
+        val account = dao.bankrollAccount() ?: return 0.0
+        return BankrollRiskPolicy.recommendedStake(
+            account.openingBalance + dao.ledgerDelta(), dao.openStakeTotal(),
+            dao.openStakeForEvent(decision.eventId), decision.modelProbability, odds
+        )
     }
 
     suspend fun analytics(): ManualExecutionAnalytics =

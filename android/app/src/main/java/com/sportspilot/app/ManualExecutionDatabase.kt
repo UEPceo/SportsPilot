@@ -1,5 +1,6 @@
 package com.sportspilot.app
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -18,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 data class ManualExecutionRecord(
     @PrimaryKey val executionId: String,
     val decisionKey: String,
-    val predictionId: String,
+    @ColumnInfo(defaultValue = "''") val predictionId: String,
     val bookmakerId: String,
     val eventId: String,
     val marketId: String,
@@ -93,6 +94,14 @@ data class ManualLearnerObservationRecord(
     val resultSourceId: String
 )
 
+@Entity(tableName = "bankroll_accounts")
+data class BankrollAccountRecord(
+    @PrimaryKey val accountId: String,
+    val openingBalance: Double,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)
+
 @Dao
 interface ManualExecutionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -105,7 +114,17 @@ interface ManualExecutionDao {
     suspend fun insertDisposition(record: ManualOpportunityDispositionRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertLearnerObservation(record: ManualLearnerObservationRecord)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertBankrollAccount(record: BankrollAccountRecord)
 
+    @Query("SELECT * FROM bankroll_accounts WHERE accountId = 'bwin' LIMIT 1")
+    suspend fun bankrollAccount(): BankrollAccountRecord?
+    @Query("SELECT COALESCE(SUM(signedDelta), 0.0) FROM manual_ledger_entries")
+    suspend fun ledgerDelta(): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted'")
+    suspend fun openStakeTotal(): Double
+    @Query("SELECT COALESCE(SUM(acceptedStake), 0.0) FROM manual_executions WHERE status = 'accepted' AND eventId = :eventId")
+    suspend fun openStakeForEvent(eventId: String): Double
     @Query("SELECT * FROM manual_executions WHERE executionId = :executionId LIMIT 1")
     suspend fun execution(executionId: String): ManualExecutionRecord?
     @Query("SELECT * FROM manual_executions WHERE decisionKey = :decisionKey LIMIT 1")
@@ -135,10 +154,42 @@ interface ManualExecutionDao {
     ): Int
 
     @Transaction
+    suspend fun initializeBankroll(record: BankrollAccountRecord): Boolean {
+        if (bankrollAccount() != null) return false
+        require(record.accountId == "bwin" && record.openingBalance.isFinite() && record.openingBalance > 0.0)
+        insertBankrollAccount(record)
+        return true
+    }
+
+    @Transaction
+    suspend fun recordBankrollAdjustmentAtomically(entry: ManualLedgerEntryRecord, event: ManualExecutionEventRecord): Boolean {
+        val account = bankrollAccount() ?: return false
+        if (entry.kind != "bankroll_adjustment" || entry.executionId != "__bankroll__" ||
+            entry.idempotencyKey.isBlank() || !entry.signedDelta.isFinite() ||
+            entry.amount != kotlin.math.abs(entry.signedDelta) || entry.signedDelta == 0.0 ||
+            account.openingBalance + ledgerDelta() + entry.signedDelta < -1e-8
+        ) return false
+        insertLedgerEntry(entry)
+        insertEvent(event)
+        return true
+    }
+
+    @Transaction
     suspend fun insertAcceptedAtomically(
         record: ManualExecutionRecord, event: ManualExecutionEventRecord, ledger: ManualLedgerEntryRecord
     ) {
         if (dispositionForDecision(record.decisionKey) != null) error("decision already disposed")
+        val account = bankrollAccount() ?: error("bankroll_not_initialized")
+        val currentBalance = account.openingBalance + ledgerDelta()
+        val openTotal = openStakeTotal()
+        val eventOpen = openStakeForEvent(record.eventId)
+        val equity = currentBalance + openTotal
+        if (!equity.isFinite() || equity <= 0.0 || record.acceptedStake > currentBalance + 1e-8 ||
+            record.acceptedStake > record.proposedStake + 1e-8 ||
+            record.acceptedStake > equity * 0.02 + 1e-8 ||
+            openTotal + record.acceptedStake > equity * 0.20 + 1e-8 ||
+            eventOpen + record.acceptedStake > equity * 0.05 + 1e-8
+        ) error("bankroll_risk_limit_or_insufficient_available_balance")
         insertExecution(record)
         insertEvent(event)
         insertLedgerEntry(ledger)
@@ -177,13 +228,13 @@ interface ManualExecutionDao {
     entities = [
         ManualExecutionRecord::class, ManualExecutionEventRecord::class,
         ManualOpportunityDispositionRecord::class, ManualLedgerEntryRecord::class,
-        ManualLearnerObservationRecord::class
+        ManualLearnerObservationRecord::class, BankrollAccountRecord::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class ManualExecutionDatabase : RoomDatabase() {
-    abstract fun dao(): ManualExecutionDao()
+    abstract fun dao(): ManualExecutionDao
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -199,12 +250,17 @@ abstract class ManualExecutionDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_manual_learner_observations_closedAtMs ON manual_learner_observations(closedAtMs)")
             }
         }
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS bankroll_accounts (accountId TEXT NOT NULL PRIMARY KEY, openingBalance REAL NOT NULL, createdAtMs INTEGER NOT NULL, updatedAtMs INTEGER NOT NULL)")
+            }
+        }
         @Volatile private var instance: ManualExecutionDatabase? = null
         fun get(context: android.content.Context): ManualExecutionDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, ManualExecutionDatabase::class.java, "sportspilot_manual_execution.db"
-                ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
             }
     }
 }

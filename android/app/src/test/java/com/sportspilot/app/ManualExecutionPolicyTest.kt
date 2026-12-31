@@ -92,6 +92,42 @@ class ManualExecutionPolicyTest {
         assertEquals(false, metrics.reconciled)
     }
 
+    @Test fun bankrollRiskUsesFractionalKellyAndHardExposureCaps() {
+        assertEquals(20.0, BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.60, odds = 2.0
+        ), 1e-9)
+        assertEquals(5.0, BankrollRiskPolicy.recommendedStake(
+            balance = 955.0, openStake = 45.0, eventOpenStake = 45.0,
+            probability = 0.60, odds = 2.0
+        ), 1e-9)
+        assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
+            balance = 1_000.0, openStake = 0.0, eventOpenStake = 0.0,
+            probability = 0.40, odds = 2.0
+        ), 1e-9)
+    }
+
+    @Test fun bankrollRiskNeverExceedsAvailableBalanceOrPortfolioCapacity() {
+        assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
+            balance = 0.0, openStake = 200.0, eventOpenStake = 0.0,
+            probability = 0.70, odds = 2.0
+        ), 1e-12)
+        assertEquals(0.0, BankrollRiskPolicy.recommendedStake(
+            balance = 100.0, openStake = 200.0, eventOpenStake = 0.0,
+            probability = 0.70, odds = 2.0
+        ), 1e-12)
+    }
+
+    @Test fun manualAnalyticsIncludesExternalBankrollAdjustments() {
+        val adjustment = ManualLedgerEntryRecord(
+            "adj1", "bankroll:adj1", "__bankroll__", "bankroll_adjustment", 50.0, 50.0, 100L
+        )
+        val metrics = ManualExecutionAnalyticsCalculator.calculate(
+            emptyList(), emptyList(), listOf(adjustment), emptyList()
+        )
+        assertEquals(true, metrics.reconciled)
+    }
+
     @Test fun settlementReturnsAreCorrect() {
         assertEquals(20.5, ManualExecutionPolicy.grossReturn("won", 10.0, 2.05)!!, 1e-12)
         assertEquals(0.0, ManualExecutionPolicy.grossReturn("lost", 10.0, 2.05)!!, 1e-12)

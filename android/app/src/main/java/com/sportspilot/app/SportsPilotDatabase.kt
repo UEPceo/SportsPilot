@@ -314,6 +314,15 @@ interface SportsPilotDao {
     @Query("SELECT * FROM quote_snapshots WHERE fixtureId = :fixtureId AND marketId = :marketId AND receivedAtMs >= :freshAfterMs ORDER BY receivedAtMs DESC")
     suspend fun marketSnapshots(fixtureId: String, marketId: String, freshAfterMs: Long): List<QuoteSnapshotRecord>
 
+    @Query("SELECT * FROM fixtures WHERE sportId = :sportId ORDER BY lastSeenAtMs DESC")
+    suspend fun fixturesForSport(sportId: String): List<FixtureRecord>
+
+    @Query("SELECT * FROM markets WHERE fixtureId = :fixtureId ORDER BY marketId")
+    suspend fun marketsForFixture(fixtureId: String): List<MarketRecord>
+
+    @Query("SELECT * FROM current_quotes WHERE marketId = :marketId AND isOpen = 1")
+    suspend fun openQuotesForMarket(marketId: String): List<CurrentQuoteRecord>
+
     @Query("SELECT * FROM current_quotes WHERE quoteKey = :quoteKey LIMIT 1")
     suspend fun quote(quoteKey: String): CurrentQuoteRecord?
 

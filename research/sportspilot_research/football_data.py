@@ -75,7 +75,7 @@ def _timestamp(value: Any, field: str, required: bool = False) -> datetime | Non
         return None
     if not isinstance(value, str) or not value:
         raise ValueError(f"{field} must be an ISO-8601 timestamp")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field} must include a timezone")
     return parsed.astimezone(UTC)
@@ -85,7 +85,7 @@ def _int(value: Any, field: str, optional: bool = False) -> int | None:
     if value is None and optional:
         return None
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError(f"{field} must be an integer")
+        raise TypeError(f"{field} must be an integer")
     return value
 
 
@@ -99,7 +99,7 @@ def _default_transport(url: str, headers: Mapping[str, str], timeout: float) -> 
     except (URLError, TimeoutError) as exc:
         raise RuntimeError("football-data.org request failed") from exc
     if not isinstance(payload, Mapping):
-        raise ValueError("football-data.org returned a non-object JSON payload")
+        raise TypeError("football-data.org returned a non-object JSON payload")
     return payload
 
 
@@ -143,7 +143,7 @@ class FootballDataClient:
             self._timeout,
         )
         if not isinstance(payload, Mapping):
-            raise ValueError("football-data.org returned a non-object payload")
+            raise TypeError("football-data.org returned a non-object payload")
         return payload
 
     def get_standings(self, season_start_year: int = 2026) -> tuple[LeagueStanding, ...]:
@@ -154,7 +154,7 @@ class FootballDataClient:
         )
         blocks = payload.get("standings")
         if not isinstance(blocks, list):
-            raise ValueError("standings response is missing standings")
+            raise TypeError("standings response is missing standings")
         total = next(
             (row for row in blocks if isinstance(row, Mapping) and row.get("type") == "TOTAL"),
             None,
@@ -201,7 +201,7 @@ class FootballDataClient:
         payload = self._get(f"/competitions/{COMPETITION_CODE}/matches", params)
         rows = payload.get("matches")
         if not isinstance(rows, list):
-            raise ValueError("matches response is missing matches")
+            raise TypeError("matches response is missing matches")
         result = []
         for row in rows:
             if not isinstance(row, Mapping):

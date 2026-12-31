@@ -52,20 +52,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SportsPilotApp() {
-    val navy = androidx.compose.ui.graphics.Color(0xFF071321)
-    val panel = androidx.compose.ui.graphics.Color(0xFF112238)
-    val cyan = androidx.compose.ui.graphics.Color(0xFF19B7F2)
-    val muted = androidx.compose.ui.graphics.Color(0xFF9AAABD)
+    val navy = androidx.compose.ui.graphics.Color(0xFF07150D)
+    val panel = androidx.compose.ui.graphics.Color(0xFF12251A)
+    val cyan = androidx.compose.ui.graphics.Color(0xFF8BD450)
+    val muted = androidx.compose.ui.graphics.Color(0xFFA8B8A4)
     var page by remember { mutableStateOf("Inicio") }
     MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(
-        primary = cyan, onPrimary = navy, secondary = androidx.compose.ui.graphics.Color(0xFF38D996),
-        background = navy, surface = panel, onSurface = androidx.compose.ui.graphics.Color(0xFFF3F7FC),
-        onBackground = androidx.compose.ui.graphics.Color(0xFFF3F7FC)
+        primary = cyan, onPrimary = navy, secondary = androidx.compose.ui.graphics.Color(0xFF35B86B),
+        background = navy, surface = panel, onSurface = androidx.compose.ui.graphics.Color(0xFFF2F7F0),
+        onBackground = androidx.compose.ui.graphics.Color(0xFFF2F7F0)
     )) {
         androidx.compose.material3.Scaffold(
             containerColor = navy,
             bottomBar = {
-                if (page != "Ajustes") androidx.compose.material3.NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0A1929)) {
+                if (page != "Ajustes") androidx.compose.material3.NavigationBar(containerColor = androidx.compose.ui.graphics.Color(0xFF0B1A10)) {
                     listOf("Inicio" to "⌂", "Oportunidades" to "◎", "Mis apuestas" to "▤", "Riesgo" to "◇", "Lab" to "⌘").forEach { item ->
                         androidx.compose.material3.NavigationBarItem(
                             selected = page == item.first, onClick = { page = item.first },
@@ -73,7 +73,7 @@ private fun SportsPilotApp() {
                             label = { Text(item.first, style = MaterialTheme.typography.labelSmall) },
                             colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
                                 selectedIconColor = cyan, selectedTextColor = cyan,
-                                indicatorColor = androidx.compose.ui.graphics.Color(0xFF16324A),
+                                indicatorColor = androidx.compose.ui.graphics.Color(0xFF25452A),
                                 unselectedIconColor = muted, unselectedTextColor = muted
                             )
                         )
@@ -111,8 +111,8 @@ private fun SportsPilotApp() {
 
 @Composable
 private fun SportsPilotLogoMark(modifier: Modifier = Modifier) {
-    val cyan = androidx.compose.ui.graphics.Color(0xFF19B7F2)
-    val white = androidx.compose.ui.graphics.Color(0xFFF4F8FC)
+    val cyan = androidx.compose.ui.graphics.Color(0xFF8BD450)
+    val white = androidx.compose.ui.graphics.Color(0xFFF2F7F0)
     androidx.compose.foundation.Canvas(modifier) {
         val w = size.width; val h = size.height
         val swoosh = androidx.compose.ui.graphics.Path().apply {
@@ -151,28 +151,28 @@ private fun SportsPilotHome() {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF10283A)), shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF193624)), shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Ⅱ", color=androidx.compose.ui.graphics.Color(0xFF9AAABD), style=MaterialTheme.typography.headlineMedium)
+                Text("Ⅱ", color=androidx.compose.ui.graphics.Color(0xFFA8B8A4), style=MaterialTheme.typography.headlineMedium)
                 Column(Modifier.weight(1f).padding(start=12.dp)) {
                     Text("Modo manual", style=MaterialTheme.typography.titleMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    Text("Tú confirmas cada apuesta en la casa.", color=androidx.compose.ui.graphics.Color(0xFF9AAABD), style=MaterialTheme.typography.bodySmall)
+                    Text("Tú confirmas cada apuesta en la casa.", color=androidx.compose.ui.graphics.Color(0xFFA8B8A4), style=MaterialTheme.typography.bodySmall)
                 }
-                androidx.compose.material3.Surface(color=androidx.compose.ui.graphics.Color(0xFF193D3A), shape=androidx.compose.foundation.shape.RoundedCornerShape(30.dp)) {
-                    Text("LIVE", color=androidx.compose.ui.graphics.Color(0xFF48D99A), modifier=Modifier.padding(horizontal=12.dp, vertical=7.dp), style=MaterialTheme.typography.labelMedium)
+                androidx.compose.material3.Surface(color=androidx.compose.ui.graphics.Color(0xFF244A2C), shape=androidx.compose.foundation.shape.RoundedCornerShape(30.dp)) {
+                    Text("LIVE", color=androidx.compose.ui.graphics.Color(0xFF8BE36B), modifier=Modifier.padding(horizontal=12.dp, vertical=7.dp), style=MaterialTheme.typography.labelMedium)
                 }
             }
         }
-        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)), shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)), shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("BANKROLL BWIN", color=androidx.compose.ui.graphics.Color(0xFF9AAABD), style=MaterialTheme.typography.labelMedium)
+                Text("BANKROLL BWIN", color=androidx.compose.ui.graphics.Color(0xFFA8B8A4), style=MaterialTheme.typography.labelMedium)
                 Text(if (bankroll.initialized) "€ " + "%.2f".format(java.util.Locale.US,bankroll.balance) else "Sin configurar", style=MaterialTheme.typography.headlineMedium, fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
-                androidx.compose.material3.HorizontalDivider(color=androidx.compose.ui.graphics.Color(0xFF294057))
+                androidx.compose.material3.HorizontalDivider(color=androidx.compose.ui.graphics.Color(0xFF304B36))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
                     MetricValue("Stake abierto","€ " + "%.2f".format(java.util.Locale.US,bankroll.openStake))
                     MetricValue("Equity estimada","€ " + "%.2f".format(java.util.Locale.US,bankroll.equity))
                 }
-                if (!bankroll.initialized) Text("Configura el saldo total de Bwin en Riesgo para empezar.", color=androidx.compose.ui.graphics.Color(0xFFFFC56B), style=MaterialTheme.typography.bodySmall)
+                if (!bankroll.initialized) Text("Configura el saldo total de Bwin en Riesgo para empezar.", color=androidx.compose.ui.graphics.Color(0xFFF3B94F), style=MaterialTheme.typography.bodySmall)
             }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -182,20 +182,20 @@ private fun SportsPilotHome() {
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
             Text("Oportunidades",style=MaterialTheme.typography.titleLarge,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("Últimas verificadas",color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.labelSmall)
+            Text("Últimas verificadas",color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.labelSmall)
         }
         if (opportunities.isEmpty()) {
-            androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+            androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                     Text("Sin oportunidades verificadas",style=MaterialTheme.typography.titleMedium)
-                    Text("No mostraremos señales hasta tener cuotas autorizadas, referencias válidas y un modelo aprobado.",color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.bodySmall)
+                    Text("No mostraremos señales hasta tener cuotas autorizadas, referencias válidas y un modelo aprobado.",color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
                 }
             }
         } else opportunities.forEach { decision ->
-            androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+            androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
                     Text(decision.eventId,style=MaterialTheme.typography.titleMedium)
-                    Text(decision.marketId + " · " + decision.selectionId + " · " + decision.bookmakerId,color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.bodySmall)
+                    Text(decision.marketId + " · " + decision.selectionId + " · " + decision.bookmakerId,color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                         MetricValue("Cuota","%.2f".format(java.util.Locale.US,decision.executableOdds))
                         MetricValue("EV neto","%.2f %%".format(java.util.Locale.US,decision.netEv*100))
@@ -204,12 +204,12 @@ private fun SportsPilotHome() {
                 }
             }
         }
-        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF0E2632)),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF1A3825)),shape=androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
             Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                Text("↗",color=androidx.compose.ui.graphics.Color(0xFF19B7F2),style=MaterialTheme.typography.headlineMedium)
+                Text("↗",color=androidx.compose.ui.graphics.Color(0xFF8BD450),style=MaterialTheme.typography.headlineMedium)
                 Column(Modifier.padding(start=12.dp)) {
                     Text("Valor antes que volumen",style=MaterialTheme.typography.titleSmall)
-                    Text("Probabilidad calibrada, edge neto, riesgo y evidencia auditable.",color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.bodySmall)
+                    Text("Probabilidad calibrada, edge neto, riesgo y evidencia auditable.",color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -219,17 +219,17 @@ private fun SportsPilotHome() {
 @Composable
 private fun MetricValue(label:String,value:String) {
     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
-        Text(label,color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.labelSmall)
+        Text(label,color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.labelSmall)
         Text(value,style=MaterialTheme.typography.titleSmall,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun SmallMetricCard(label:String,value:String,modifier:Modifier=Modifier,positive:Boolean=false) {
-    androidx.compose.material3.Card(modifier=modifier,colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)),shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+    androidx.compose.material3.Card(modifier=modifier,colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)),shape=androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-            Text(label,color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.labelSmall)
-            Text(value,color=if(positive) androidx.compose.ui.graphics.Color(0xFF48D99A) else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+            Text(label,color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.labelSmall)
+            Text(value,color=if(positive) androidx.compose.ui.graphics.Color(0xFF8BE36B) else MaterialTheme.colorScheme.onSurface,style=MaterialTheme.typography.titleMedium,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
         }
     }
 }
@@ -238,7 +238,7 @@ private fun SmallMetricCard(label:String,value:String,modifier:Modifier=Modifier
 private fun PageHeading(title:String,subtitle:String) {
     Column(verticalArrangement=Arrangement.spacedBy(3.dp)) {
         Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
-        Text(subtitle,color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.bodySmall)
+        Text(subtitle,color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -258,19 +258,19 @@ private fun SportsPilotLab() {
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
         PageHeading("Lab","Estado interno, trazabilidad y diagnóstico.")
-        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                 Text("Ingesta y persistencia",style=MaterialTheme.typography.titleMedium)
                 MetricValue("Eventos", ""+counts[0]); MetricValue("Cuotas actuales",""+counts[1])
                 MetricValue("Snapshots",""+counts[2]); MetricValue("Deportes sincronizados",""+counts[3])
-                androidx.compose.material3.HorizontalDivider(color=androidx.compose.ui.graphics.Color(0xFF294057))
-                Text("Errores abiertos: "+errors,color=if(errors==0) androidx.compose.ui.graphics.Color(0xFF48D99A) else androidx.compose.ui.graphics.Color(0xFFFFC56B))
+                androidx.compose.material3.HorizontalDivider(color=androidx.compose.ui.graphics.Color(0xFF304B36))
+                Text("Errores abiertos: "+errors,color=if(errors==0) androidx.compose.ui.graphics.Color(0xFF8BE36B) else androidx.compose.ui.graphics.Color(0xFFF3B94F))
             }
         }
-        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF112238)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+        androidx.compose.material3.Card(colors=androidx.compose.material3.CardDefaults.cardColors(containerColor=androidx.compose.ui.graphics.Color(0xFF12251A)),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Text("Validación operativa",style=MaterialTheme.typography.titleMedium)
-                Text("Las recomendaciones requieren fuentes autorizadas, cobertura suficiente y modelos aprobados. PAPER es infraestructura interna; la operativa visible es LIVE con ejecución manual.",color=androidx.compose.ui.graphics.Color(0xFF9AAABD),style=MaterialTheme.typography.bodySmall)
+                Text("Las recomendaciones requieren fuentes autorizadas, cobertura suficiente y modelos aprobados. PAPER es infraestructura interna; la operativa visible es LIVE con ejecución manual.",color=androidx.compose.ui.graphics.Color(0xFFA8B8A4),style=MaterialTheme.typography.bodySmall)
             }
         }
     }

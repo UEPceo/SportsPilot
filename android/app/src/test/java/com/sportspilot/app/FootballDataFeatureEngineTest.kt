@@ -40,8 +40,34 @@ class FootballDataFeatureEngineTest {
         assertEquals(1.0, result.homeProbability + result.drawProbability + result.awayProbability, 1e-8)
         assertTrue(result.homeProbability > result.awayProbability)
         assertTrue(result.expectedHomeGoals.isFinite() && result.expectedHomeGoals > 0.0)
+        assertEquals(3.0, result.homeRecentPointsPerMatch, 1e-8)
+        assertEquals(1.5, result.awayRecentPointsPerMatch, 1e-8)
+        assertEquals(2, result.homeRecentMatches)
+        assertEquals(2, result.awayRecentMatches)
+        assertTrue(result.homeRestDays > 0.0 && result.awayRestDays > 0.0)
     }
 
+    @Test fun limitsContextToFiveRecentMatchesAndOneYearWindow() {
+        val rows = mutableListOf<FixtureRecord>()
+        repeat(6) { index ->
+            val day = 1 + index * 3
+            rows += match(
+                id = 100L + index,
+                date = "2026-11-" + day.toString().padStart(2, '0') + "T15:00:00Z",
+                home = 1, away = 10L + index,
+                hg = 2, ag = 0
+            )
+        }
+        rows += match(200, "2025-08-01T15:00:00Z", 1, 2, 0, 4)
+        rows += match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
+        val result = FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf)
+        assertNotNull(result)
+        result!!
+        assertEquals(6, result.trainingMatches)
+        assertEquals(5, result.homeRecentMatches)
+        assertEquals(3.0, result.homeRecentPointsPerMatch, 1e-8)
+        assertEquals(2.0, result.homeRecentGoalDifferencePerMatch, 1e-8)
+    }
     @Test fun rejectsHistoryIngestedAfterDecisionTime() {
         val late = asOf + 1_000L
         val rows = listOf(

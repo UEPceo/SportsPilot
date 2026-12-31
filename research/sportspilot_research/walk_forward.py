@@ -96,7 +96,11 @@ def _calibration_bins(
     edges = np.linspace(0.0, 1.0, bin_count + 1)
     result: list[CalibrationBin] = []
     for index in range(bin_count):
-        upper_mask = confidence <= edges[index + 1] if index == bin_count - 1 else confidence < edges[index + 1]
+        upper_mask = (
+            confidence <= edges[index + 1]
+            if index == bin_count - 1
+            else confidence < edges[index + 1]
+        )
         mask = (confidence >= edges[index]) & upper_mask
         if mask.any():
             result.append(CalibrationBin(
@@ -311,7 +315,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             minimum_test_sample=args.minimum_test_sample,
             calibration_fraction=args.calibration_fraction,
         )
-        output = json.dumps(report_to_dict(report), allow_nan=False, sort_keys=True, indent=2) + "\n"
+        output = (
+            json.dumps(report_to_dict(report), allow_nan=False, sort_keys=True, indent=2)
+            + "\n"
+        )
         if args.output == "-":
             sys.stdout.write(output)
         else:

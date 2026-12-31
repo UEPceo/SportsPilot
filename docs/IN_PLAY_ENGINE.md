@@ -10,7 +10,7 @@ Each decision is tied to a position ID, monotonically increasing event sequence,
 - Conservative probability = clamp(updated probability - uncertainty_z × standard error, 0, 1).
 - Expected hold value = conservative probability × original position's gross winning payout.
 - Close only when a valid cash-out is available and its net value exceeds expected hold value plus the configured close advantage.
-- Add only when incremental net EV at current odds clears the threshold and the stake is within max-additional, bankroll-fraction and remaining event-risk capacity.
+- Add only when incremental net EV at current odds after per-unit costs clears the threshold and the stake is within max-additional, bankroll-fraction and remaining event-risk capacity.
 - Otherwise hold. Stale data, unhealthy feed, suspended market or stale model suspend management and prohibit additions.
 - Finished events await a verified result source; no inferred settlement.
 

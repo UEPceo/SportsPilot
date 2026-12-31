@@ -131,6 +131,7 @@ pub fn evaluate_in_play(
         || policy.max_model_age_ms < 0
         || snapshot.quote_age_ms < 0
         || snapshot.model_age_ms < 0
+        || snapshot.observed_at_ms < 0
         || snapshot.observed_at_ms > snapshot.now_ms
         || snapshot.now_ms < 0
     {
@@ -145,17 +146,29 @@ pub fn evaluate_in_play(
         action: InPlayAction::SuspendManagement { reason: "uninitialized" },
     };
 
-    if snapshot.phase == MatchPhase::Finished {
-        return Ok(InPlayDecision { action: InPlayAction::AwaitVerifiedSettlement, ..base });
-    }
-    if snapshot.phase == MatchPhase::Suspended || !snapshot.feed_healthy || !snapshot.market_open {
+    if !snapshot.feed_healthy {
         return Ok(InPlayDecision {
             action: InPlayAction::SuspendManagement { reason: "event_or_feed_unavailable" },
             ..base
         });
     }
     let snapshot_age = snapshot.now_ms - snapshot.observed_at_ms;
-    if snapshot_age > policy.max_snapshot_age_ms || snapshot.quote_age_ms > policy.max_snapshot_age_ms {
+    if snapshot_age > policy.max_snapshot_age_ms {
+        return Ok(InPlayDecision {
+            action: InPlayAction::SuspendManagement { reason: "stale_match_or_quote_snapshot" },
+            ..base
+        });
+    }
+    if snapshot.phase == MatchPhase::Finished {
+        return Ok(InPlayDecision { action: InPlayAction::AwaitVerifiedSettlement, ..base });
+    }
+    if snapshot.phase == MatchPhase::Suspended || !snapshot.market_open {
+        return Ok(InPlayDecision {
+            action: InPlayAction::SuspendManagement { reason: "event_or_feed_unavailable" },
+            ..base
+        });
+    }
+    if snapshot.quote_age_ms > policy.max_snapshot_age_ms {
         return Ok(InPlayDecision {
             action: InPlayAction::SuspendManagement { reason: "stale_match_or_quote_snapshot" },
             ..base
@@ -312,6 +325,16 @@ mod tests {
         let d = evaluate_in_play(position(), s, policy()).unwrap();
         assert_eq!(d.action, InPlayAction::AwaitVerifiedSettlement);
     }
+
+    #[test]
+    fn stale_finished_snapshot_does_not_trigger_settlement_transition() {
+        let mut s = snapshot();
+        s.phase = MatchPhase::Finished;
+        s.observed_at_ms = 1;
+        let d = evaluate_in_play(position(), s, policy()).unwrap();
+        assert!(matches!(d.action, InPlayAction::SuspendManagement { reason: "stale_match_or_quote_snapshot" }));
+    }
+
     #[test]
     fn caps_additional_stake_by_all_remaining_limits() {
         let mut p = policy();

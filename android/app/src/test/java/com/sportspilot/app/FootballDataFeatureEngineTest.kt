@@ -27,7 +27,7 @@ class FootballDataFeatureEngineTest {
         ) + match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
 
         val result = FootballDataFeatureEngine.estimateFromRecords(history, "football-data:99", asOf)
-        assertNotNull(result)
+        assertNotNull("Valid football-data.org JSON and prior finished history must produce an estimate", result)
         result!!
         assertEquals(4, result.trainingMatches)
         assertEquals(2, result.homeVenueMatches)
@@ -57,7 +57,7 @@ class FootballDataFeatureEngineTest {
         rows += match(200, "2025-08-01T15:00:00Z", 1, 2, 0, 4)
         rows += match(99, "2027-01-03T20:00:00Z", 1, 2, null, null, "SCHEDULED")
         val result = FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf)
-        assertNotNull(result)
+        assertNotNull("Valid football-data.org JSON and prior finished history must produce an estimate", result)
         result!!
         assertEquals(7, result.trainingMatches)
         assertEquals(5, result.homeRecentMatches)

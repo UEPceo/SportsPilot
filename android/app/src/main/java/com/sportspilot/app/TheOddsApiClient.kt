@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -138,14 +139,25 @@ class TheOddsApiClient(
             }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val bytes = try {
-                stream?.use { it.readBytes() } ?: ByteArray(0)
+                stream?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8_192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 8_000_000) {
+                            if (quotaCost > 0) remainingCredits = null
+                            throw IllegalStateException("Odds API response exceeded 8 MB; refresh quota before retrying.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                } ?: ByteArray(0)
             } catch (error: IOException) {
                 if (quotaCost > 0) remainingCredits = null
                 throw IllegalStateException("The Odds API response was interrupted; refresh quota before retrying.", error)
-            }
-            if (bytes.size > 8_000_000) {
-                if (quotaCost > 0) remainingCredits = null
-                throw IllegalStateException("Odds API response exceeded 8 MB; refresh quota before retrying.")
             }
             if (status !in 200..299) {
                 remainingCredits = if (status == 429) 0 else null
@@ -163,6 +175,7 @@ class TheOddsApiClient(
                 remainingCredits = null
                 throw IllegalStateException("Quota headers missing; further odds requests are blocked.")
             }
+            if (remaining != null) remainingCredits = remaining
             return Response(String(bytes, Charsets.UTF_8), remaining, used, last)
         } finally {
             connection.disconnect()

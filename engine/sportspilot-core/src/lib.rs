@@ -3,6 +3,7 @@ pub mod android_jni;
 pub mod devig;
 pub mod execution;
 pub mod ffi;
+pub mod in_play;
 pub mod learner;
 pub mod ledger;
 pub mod market;

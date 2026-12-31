@@ -4,8 +4,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:theme="@android:style/Theme.Material.Light.NoActionBar"
-        android:label="SportsPilot" android:allowBackup="false">
+    <application
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:label="SportsPilot"
+        android:icon="@drawable/sportspilot_mark"
+        android:allowBackup="false">
         <service
             android:name=".BwinInPlayMonitoringService"
             android:exported="false"

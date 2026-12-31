@@ -1,16 +1,21 @@
 # SportsPilot Android UI
 
-## Visual system
+## Grass-pitch visual system
 
-- Dark navy foundation (#071321) and elevated blue-slate surfaces (#112238).
-- Cyan accent (#19B7F2) for navigation and primary actions.
-- Green is reserved for positive realized P/L and healthy states; amber is used for warnings.
-- High-contrast typography, consistent rounded cards, short labels and compact numerical summaries.
-- Brand lockup: custom footballer silhouette striking a ball, cyan motion arc, and the SportsPilot wordmark. The vector source is `android/app/src/main/res/drawable/sportspilot_mark.xml`; the Compose mark is rendered as vector paths for scalable layout.
+- Deep pitch background: `#07150D`.
+- Raised forest surfaces: `#12251A`, with secondary surfaces `#193624`.
+- Main grass accent: `#8BD450` for selected navigation and primary emphasis.
+- Emerald: `#35B86B` for healthy/positive states.
+- Lime: `#B8E65C` reserved for especially strong positive emphasis.
+- Amber: `#F3B94F` for warnings, stale data and caution.
+- Red: `#F06B64` for blocked/error states and negative outcomes.
+- Text: `#F2F7F0`; secondary text: `#A8B8A4`.
+- Priority is communicated by semantic color, contrast and hierarchy, not by using bright colors everywhere.
+- Brand lockup: footballer silhouette striking a ball with a grass-green motion arc. The vector source is `android/app/src/main/res/drawable/sportspilot_mark.xml`.
 
 ## Navigation
 
-- **Inicio:** actual Bwin bankroll, open stake, estimated equity, settled/open bet counts, net P/L and verified opportunities. Empty states explain why a signal is not available; no sample figures are fabricated.
+- **Inicio:** actual Bwin bankroll, open stake, estimated equity, settled/open bet counts, net P/L and verified opportunities.
 - **Oportunidades:** candidate decisions and manual acceptance/disposition workflow.
 - **Mis apuestas:** open accepted bets, manual settlement, reconciled P/L and learning diagnostics.
 - **Riesgo:** complete Bwin bankroll, ledger adjustments and risk policy.
@@ -19,15 +24,21 @@
 
 ## Operating semantics
 
-- The visible mode is LIVE with recommendations and user-controlled execution. SportsPilot never places a bookmaker bet automatically.
-- The dashboard says **Modo manual**, not “Bot activo”, unless a future verified runtime state explicitly supports that claim.
+- Visible mode is LIVE with recommendations and user-controlled execution. SportsPilot never places a bookmaker bet automatically.
+- The dashboard does not claim that the bot is actively scanning or placing bets without a verified runtime.
 - Opportunities are shown only from persisted, eligible engine decisions. No placeholder event, price, edge, profit or bankroll is generated.
-- Provider credentials remain in encrypted Android Keystore storage. Technical provider controls are kept in Ajustes rather than the primary dashboard.
+- Provider credentials remain in encrypted Android Keystore storage. Technical provider controls are kept in Ajustes.
 - PAPER remains internal research/validation infrastructure, not a user-facing operating mode.
+
+## APK update policy
+
+- Application ID remains `com.sportspilot.app`.
+- Development APKs use the same cached Android debug signing key in GitHub Actions so successive CI artifacts can update the installed development build while that cache is retained.
+- Debug artifacts are for sideloaded testing only, not Play Store distribution.
+- A production/release track must use a private, backed-up signing key stored outside the repository. Never reuse the public development debug key for production.
 
 ## Follow-up UI work
 
 - Add human-readable event/team labels from verified fixture identity rather than exposing internal IDs.
 - Add a dedicated opportunity detail screen with model probability, market fair probability, source count, quote age, EV, stake and rejection explanations.
-- Add accessible icon assets and launcher/adaptive icon variants using the same vector brand mark.
-- Complete screenshot, font-scale, dark-mode, accessibility and device-size instrumentation checks.
+- Complete screenshot, font-scale, accessibility and device-size instrumentation checks.

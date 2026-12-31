@@ -9,6 +9,9 @@ description = "Offline quantitative research and temporal validation for SportsP
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11", "scikit-learn>=1.4"]
 
+[project.scripts]
+sportspilot-edge-report = "sportspilot_research.edge_report:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
 
@@ -24,3 +27,4 @@ line-length = 100
 
 [tool.ruff.lint.isort]
 known-first-party = ["sportspilot_research"]
+no-lines-before = ["LOCALFOLDER"]

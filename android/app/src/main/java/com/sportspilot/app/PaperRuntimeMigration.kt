@@ -7,6 +7,8 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE current_quotes ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'bwin'")
         db.execSQL("ALTER TABLE quote_snapshots ADD COLUMN sourceId TEXT NOT NULL DEFAULT 'bwin'")
+        db.execSQL("ALTER TABLE current_quotes ADD COLUMN referenceEligible INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE quote_snapshots ADD COLUMN referenceEligible INTEGER NOT NULL DEFAULT 0")
         db.execSQL("CREATE TABLE IF NOT EXISTS paper_runtime_account (runtimeId TEXT NOT NULL, initialBankroll REAL NOT NULL, bankrollBalance REAL NOT NULL, totalExposure REAL NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(runtimeId))")
         db.execSQL("CREATE TABLE IF NOT EXISTS paper_circuit_state (runtimeId TEXT NOT NULL, isTripped INTEGER NOT NULL, reason TEXT NOT NULL, updatedAtMs INTEGER NOT NULL, rearmedAtMs INTEGER, PRIMARY KEY(runtimeId))")
         db.execSQL("CREATE TABLE IF NOT EXISTS paper_exposure (scopeType TEXT NOT NULL, scopeId TEXT NOT NULL, amount REAL NOT NULL, updatedAtMs INTEGER NOT NULL, PRIMARY KEY(scopeType, scopeId))")

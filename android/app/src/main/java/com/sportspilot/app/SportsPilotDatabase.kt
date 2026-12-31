@@ -47,7 +47,8 @@ data class CurrentQuoteRecord(
     val rawJson: String,
     val lastSeenAtMs: Long,
     val providerTimestampMs: Long?,
-    val sourceId: String = "bwin"
+    val sourceId: String = "bwin",
+    val referenceEligible: Boolean = false
 )
 
 @Entity(tableName = "quote_snapshots", indices = [Index("fixtureId"), Index("selectionId"), Index("receivedAtMs")])
@@ -61,7 +62,8 @@ data class QuoteSnapshotRecord(
     val receivedAtMs: Long,
     val providerTimestampMs: Long?,
     val rawJson: String,
-    val sourceId: String = "bwin"
+    val sourceId: String = "bwin",
+    val referenceEligible: Boolean = false
 )
 
 @Entity(tableName = "provider_sync_state")

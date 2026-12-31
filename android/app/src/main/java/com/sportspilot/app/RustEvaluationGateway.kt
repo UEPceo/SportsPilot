@@ -76,7 +76,8 @@ object RustEvaluationGateway {
                     decimalOdds = snapshot.decimalOdds,
                     observedAtMs = snapshot.providerTimestampMs ?: snapshot.receivedAtMs,
                     receivedAtMs = snapshot.receivedAtMs,
-                    available = true
+                    available = true,
+                    referenceEligible = snapshot.referenceEligible
                 )
             }
             val requestLatencyMs = (System.currentTimeMillis() - startedAtMs).coerceAtLeast(0L)

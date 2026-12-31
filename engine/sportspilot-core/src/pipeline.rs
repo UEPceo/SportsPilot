@@ -161,7 +161,7 @@ mod tests {
             for (selection, odds) in [("home", home), ("draw", draw), ("away", away)] {
                 rows.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(),
                     market_key: "1x2".into(), selection_key: selection.into(), decimal_odds: odds,
-                    observed_at_ms: 950, received_at_ms: 980, available: true, is_exchange: false, commission_rate: 0.0 });
+                    observed_at_ms: 950, received_at_ms: 980, available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
             }
         } rows
     }

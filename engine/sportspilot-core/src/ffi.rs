@@ -18,6 +18,7 @@ pub struct MarketQuoteInput {
     pub observed_at_ms: i64,
     pub received_at_ms: i64,
     pub available: bool,
+    pub reference_eligible: bool,
     pub is_exchange: bool,
     pub commission_rate: f64,
 }
@@ -26,7 +27,7 @@ impl From<MarketQuoteInput> for MarketQuote {
         Self { source_id:q.source_id, event_id:q.event_id, market_key:q.market_key,
             selection_key:q.selection_key, decimal_odds:q.decimal_odds,
             observed_at_ms:q.observed_at_ms, received_at_ms:q.received_at_ms,
-            available:q.available, is_exchange:q.is_exchange, commission_rate:q.commission_rate }
+            available:q.available, reference_eligible:q.reference_eligible, is_exchange:q.is_exchange, commission_rate:q.commission_rate }
     }
 }
 #[derive(Debug, Clone, Deserialize)]
@@ -168,7 +169,7 @@ mod tests {
                     source_id: source.into(), event_id: "event-1".into(),
                     market_key: "winner".into(), selection_key: selection.into(),
                     decimal_odds: odds, observed_at_ms: 9_900, received_at_ms: 9_950,
-                    available: true, is_exchange: false, commission_rate: 0.0,
+                    available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0,
                 });
             }
         }

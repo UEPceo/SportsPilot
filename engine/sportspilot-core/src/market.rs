@@ -10,6 +10,7 @@ pub struct MarketQuote {
     pub observed_at_ms: i64,
     pub received_at_ms: i64,
     pub available: bool,
+    pub reference_eligible: bool,
     pub is_exchange: bool,
     pub commission_rate: f64,
 }
@@ -37,7 +38,7 @@ pub fn aggregate_reference(
         if q.source_id.trim().is_empty() || q.selection_key.trim().is_empty() {
             return Err(EngineError::IneligibleObservation);
         }
-        if q.observed_at_ms > now_ms || q.received_at_ms > now_ms
+        if !q.reference_eligible || q.observed_at_ms > now_ms || q.received_at_ms > now_ms
             || now_ms - q.received_at_ms > max_age_ms || !q.available {
             continue;
         }
@@ -141,10 +142,10 @@ mod tests {
     fn reference_aggregates_only_requested_market_selection_and_ignores_stale_quotes() {
         let mut quotes = Vec::new();
         for (source, home, away) in [("sharp-a", 1.9, 4.0), ("sharp-b", 1.95, 3.9)] {
-            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: home, observed_at_ms: 900, received_at_ms: 950, available: true, is_exchange: false, commission_rate: 0.0 });
-            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "away".into(), decimal_odds: away, observed_at_ms: 900, received_at_ms: 950, available: true, is_exchange: false, commission_rate: 0.0 });
+            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: home, observed_at_ms: 900, received_at_ms: 950, available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
+            quotes.push(MarketQuote { source_id: source.into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "away".into(), decimal_odds: away, observed_at_ms: 900, received_at_ms: 950, available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
         }
-        quotes.push(MarketQuote { source_id: "old".into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: 2.0, observed_at_ms: 100, received_at_ms: 100, available: true, is_exchange: false, commission_rate: 0.0 });
+        quotes.push(MarketQuote { source_id: "old".into(), event_id: "event-1".into(), market_key: "1x2".into(), selection_key: "home".into(), decimal_odds: 2.0, observed_at_ms: 100, received_at_ms: 100, available: true, reference_eligible: true, is_exchange: false, commission_rate: 0.0 });
         let r = aggregate_reference(&quotes, "event-1", "1x2", "home", DevigMethod::Power, 1_000, 200).unwrap();
         assert_eq!(r.source_count, 2);
         assert!(r.fair_probability > 0.5);

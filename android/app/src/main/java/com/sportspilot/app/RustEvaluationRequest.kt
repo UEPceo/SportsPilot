@@ -6,13 +6,13 @@ import org.json.JSONObject
 data class RustMarketQuoteInput(
     val sourceId: String, val eventId: String, val marketKey: String, val selectionKey: String,
     val decimalOdds: Double, val observedAtMs: Long, val receivedAtMs: Long,
-    val available: Boolean, val isExchange: Boolean = false, val commissionRate: Double = 0.0
+    val available: Boolean, val referenceEligible: Boolean = false, val isExchange: Boolean = false, val commissionRate: Double = 0.0
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("source_id", sourceId).put("event_id", eventId).put("market_key", marketKey)
         .put("selection_key", selectionKey).put("decimal_odds", decimalOdds)
         .put("observed_at_ms", observedAtMs).put("received_at_ms", receivedAtMs)
-        .put("available", available).put("is_exchange", isExchange).put("commission_rate", commissionRate)
+        .put("available", available).put("reference_eligible", referenceEligible).put("is_exchange", isExchange).put("commission_rate", commissionRate)
 }
 
 /** Wire contract mirrored by engine/sportspilot-core/src/ffi.rs. All timestamps are epoch milliseconds. */

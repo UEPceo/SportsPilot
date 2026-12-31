@@ -57,6 +57,7 @@ def test_pinnacle_observations_mark_delay_and_market_state_unknown():
                 "last_update": "2026-12-31T11:59:30Z",
                 "markets": [{
                     "key": "h2h",
+                    "last_update": "2026-12-31T11:59:55Z",
                     "outcomes": [
                         {"name": "Home FC", "price": 2.0},
                         {"name": "Draw", "price": 3.5},
@@ -72,4 +73,5 @@ def test_pinnacle_observations_mark_delay_and_market_state_unknown():
     assert len(rows) == 3
     assert all(row.delayed is None for row in rows)
     assert all(row.market_status == "unknown" for row in rows)
+    assert all(row.provider_timestamp == datetime(2026, 12, 31, 11, 59, 55, tzinfo=UTC) for row in rows)
     assert all(row.raw_response == raw for row in rows)

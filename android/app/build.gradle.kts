@@ -11,7 +11,13 @@ android {
         applicationId = "com.sportspilot.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
+        // CI artifacts must always be installable over the previous CI build.
+        // Local builds can override with -PversionCode=<monotonic integer>.
+        versionCode = providers.gradleProperty("versionCode")
+            .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
+            .orElse("2")
+            .get()
+            .toInt()
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -6,7 +6,6 @@ import os
 import re
 import sqlite3
 import unicodedata
-from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -441,9 +440,11 @@ class OddsApiClient:
 
 
 def daily_coverage_report(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    by_source: dict[str, int] = defaultdict(int)
-    by_status: dict[str, int] = defaultdict(int)
+    by_source: dict[str, int] = {}
+    by_status: dict[str, int] = {}
     for row in rows:
-        by_source[str(row["source"])] += 1
-        by_status[str(row["market_status"])] += 1
+        source = str(row["source"])
+        status = str(row["market_status"])
+        by_source[source] = by_source.get(source, 0) + 1
+        by_status[status] = by_status.get(status, 0) + 1
     return {"observations": len(rows), "by_source": dict(by_source), "by_market_status": dict(by_status)}

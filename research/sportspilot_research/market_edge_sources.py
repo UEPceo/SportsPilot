@@ -3,8 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
-
-from .market_edge_collector import Observation, SELECTIONS, parse_utc
+from .market_edge_collector import Observation, parse_utc
 
 
 def _text(value: Any) -> str:
@@ -43,7 +42,6 @@ def _selection(name: str, home: str, away: str) -> str | None:
 
 
 def _provider_timestamp(price: Mapping[str, Any]) -> datetime | None:
-    # Bwin timestamp field names are not guaranteed by the public schema.
     raw = price.get("timestampMs", price.get("lastUpdateMs"))
     try:
         milliseconds = int(raw)
@@ -54,6 +52,28 @@ def _provider_timestamp(price: Mapping[str, Any]) -> datetime | None:
     return datetime.fromtimestamp(milliseconds / 1000, UTC)
 
 
+def _home_away(fixture: Mapping[str, Any]) -> tuple[str, str] | None:
+    home = _text(fixture.get("homeTeam") or fixture.get("homeParticipant"))
+    away = _text(fixture.get("awayTeam") or fixture.get("awayParticipant"))
+    if home and away:
+        return home, away
+    home_names: list[str] = []
+    away_names: list[str] = []
+    for participant in fixture.get("participants", []):
+        if not isinstance(participant, Mapping):
+            continue
+        name = _text(participant.get("name"))
+        role = str(participant.get("role") or participant.get("position") or "").casefold()
+        is_home = participant.get("isHome")
+        if is_home is True or role in {"home", "home_team", "1"}:
+            home_names.append(name)
+        elif is_home is False or role in {"away", "away_team", "2"}:
+            away_names.append(name)
+    if len(home_names) == 1 and len(away_names) == 1:
+        return home_names[0], away_names[0]
+    return None
+
+
 def bwin_page_observations(
     page: Any,
     *,
@@ -61,7 +81,6 @@ def bwin_page_observations(
     received_at: datetime,
     canonical_by_fixture: Mapping[str, str],
 ) -> tuple[Observation, ...]:
-    """Normalize documented 1X2 selections; unknown labels are never guessed."""
     captured = parse_utc(received_at)
     raw = getattr(page, "raw_response", b"")
     if not raw:
@@ -70,14 +89,10 @@ def bwin_page_observations(
     for fixture in page.items:
         fixture_id = _entity_id(fixture.get("id"))
         canonical_id = canonical_by_fixture.get(fixture_id)
-        participants = [
-            item for item in fixture.get("participants", [])
-            if isinstance(item, Mapping)
-        ]
-        names = [_text(item.get("name")) for item in participants]
-        if len(names) < 2:
+        participants = _home_away(fixture)
+        if participants is None:
             continue
-        home, away = names[0], names[1]
+        home, away = participants
         commence_raw = fixture.get("startDateUtc")
         try:
             commence = parse_utc(commence_raw) if isinstance(commence_raw, str) else None
@@ -140,7 +155,6 @@ def pinnacle_event_observations(
     canonical_by_event: Mapping[str, str],
     raw_response: bytes,
 ) -> tuple[Observation, ...]:
-    """Read Pinnacle h2h 1X2 prices from The Odds API; delay/liquidity remain unknown."""
     captured = parse_utc(received_at)
     if not raw_response:
         raise ValueError("original The Odds API response bytes are required")

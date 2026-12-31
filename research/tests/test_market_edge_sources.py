@@ -12,7 +12,10 @@ class Page:
         "id": [{"full": "bwin-1"}],
         "startDateUtc": "2027-01-01T20:00:00Z",
         "isOpenForBetting": True,
-        "participants": [{"name": "Home FC"}, {"name": "Away FC"}],
+        "participants": [
+            {"name": "Home FC", "isHome": True},
+            {"name": "Away FC", "isHome": False},
+        ],
         "markets": [{
             "name": [{"text": "Match result"}],
             "isOpenForBetting": True,

@@ -9,7 +9,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkRequest
+import androidx.work.BackoffPolicy
 import java.util.concurrent.TimeUnit
 
 class BwinIngestionWorker(
@@ -87,7 +87,7 @@ class BwinIngestionWorker(
                 .build()
             val request = PeriodicWorkRequestBuilder<BwinIngestionWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(constraints)
-                .setBackoffCriteria(WorkRequest.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_PERIODIC_WORK,

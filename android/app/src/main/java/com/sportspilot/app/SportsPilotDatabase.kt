@@ -129,6 +129,20 @@ interface SportsPilotDao {
             decision.createdAtMs <= 0L || listOf(limits.maxTotalExposure, limits.maxEventExposure,
             limits.maxSportExposure, limits.maxMarketExposure, limits.maxBookmakerExposure,
             limits.maxRiskGroupExposure).any { !it.isFinite() || it < 0.0 }) return false
+        if (!decision.fairProbability.isFinite() || decision.fairProbability !in 0.0..1.0 ||
+            !decision.modelProbability.isFinite() || decision.modelProbability !in 0.0..1.0 ||
+            !decision.marketEdge.isFinite() || !decision.executableOdds.isFinite() ||
+            decision.executableOdds <= 1.0 || !decision.netEv.isFinite() ||
+            decision.quoteAgeMs < 0L || decision.quoteToPreflightLatencyMs < 0L ||
+            decision.quoteToPreflightLatencyMs > limits.maxRequestLatencyMs) return false
+        val prediction = eligiblePrediction(decision.predictionId) ?: return false
+        if (prediction.quoteKey != decision.quoteKey || prediction.eventId != decision.eventId ||
+            prediction.sportId != decision.sportId || prediction.marketId != decision.marketId ||
+            prediction.selectionId != decision.selectionId || prediction.bookmakerId != decision.bookmakerId) return false
+        val currentQuote = quote(decision.quoteKey) ?: return false
+        if (!currentQuote.isOpen || currentQuote.decimalOdds != decision.executableOdds ||
+            currentQuote.lastSeenAtMs > decision.createdAtMs ||
+            decision.createdAtMs - currentQuote.lastSeenAtMs > limits.maxQuoteAgeMs) return false
         val account = paperAccount(decision.runtimeId) ?: return false
         val circuit = paperCircuit(decision.runtimeId) ?: return false
         if (circuit.isTripped || account.bankrollBalance < decision.stake ||

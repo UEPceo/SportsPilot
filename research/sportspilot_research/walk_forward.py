@@ -236,7 +236,9 @@ def evaluate_walk_forward(
 
 def report_to_dict(report: WalkForwardReport) -> dict[str, Any]:
     """JSON-ready immutable report with explicit non-profitability status."""
-    return asdict(report)
+    payload = asdict(report)
+    payload["calibration_cutoff"] = report.calibration_cutoff.isoformat()
+    return payload
 
 
 def load_match_jsonl(path: str | Path) -> tuple[MatchResult, ...]:

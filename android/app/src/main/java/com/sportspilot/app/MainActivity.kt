@@ -1000,7 +1000,7 @@ private fun TrackedBetSettlementCard(
 ) {
     val scope = rememberCoroutineScope()
     val db = remember { TrackedBetDatabase.get(LocalContext.current) }
-    var outcomes by remember(bet.betId) { mutableStateOf(List(legs.size) { "won" }) }
+    var outcomes by remember(bet.betId) { mutableStateOf(List(legs.size) { "" }) }
     var gross by remember(bet.betId) { mutableStateOf("") }
     var source by remember(bet.betId) { mutableStateOf("") }
     var status by remember(bet.betId) { mutableStateOf("") }
@@ -1024,7 +1024,7 @@ private fun TrackedBetSettlementCard(
         OutlinedTextField(gross, { gross = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Retorno bruto realmente abonado (€)") }, singleLine = true)
         OutlinedTextField(source, { source = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Referencia de resultado / liquidación") }, singleLine = true)
         Button(
-            enabled = !saving && gross.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } == true && source.isNotBlank(),
+            enabled = !saving && outcomes.all { it in setOf("won", "lost", "void", "push") } && gross.replace(',', '.').toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } == true && source.isNotBlank(),
             onClick = {
                 scope.launch {
                     saving = true

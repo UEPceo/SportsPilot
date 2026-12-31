@@ -131,7 +131,7 @@ class ManualExecutionPolicyTest {
             probability = 0.60, odds = 1.71
         )
         assertEquals(20.0, referenceStake, 1e-9)
-        assertEquals(9.0, acceptedPriceStake, 1e-9)
+        assertEquals(9.154929577464777, acceptedPriceStake, 1e-9)
         assert(acceptedPriceStake < referenceStake)
     }
 

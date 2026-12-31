@@ -61,7 +61,22 @@ object FootballDataFeatureEngine {
         require(priorStrengthMatches.isFinite() && priorStrengthMatches > 0.0)
         require(maximumGoals in 5..20)
 
-        val fixtures = dao.fixturesForSport("soccer_spain_la_liga")
+        return estimateFromRecords(
+            dao.fixturesForSport("soccer_spain_la_liga"), targetFixtureId, asOfMs,
+            priorStrengthMatches, maximumGoals
+        )
+    }
+
+    internal fun estimateFromRecords(
+        fixtures: List<FixtureRecord>,
+        targetFixtureId: String,
+        asOfMs: Long,
+        priorStrengthMatches: Double = 5.0,
+        maximumGoals: Int = 15
+    ): FootballDataMatchEstimate? {
+        require(targetFixtureId.isNotBlank() && asOfMs > 0L)
+        require(priorStrengthMatches.isFinite() && priorStrengthMatches > 0.0)
+        require(maximumGoals in 5..20)
         val targetRecord = fixtures.singleOrNull { it.fixtureId == targetFixtureId } ?: return null
         if (targetRecord.lastSeenAtMs > asOfMs) return null
         val target = parseTarget(targetRecord.rawJson) ?: return null

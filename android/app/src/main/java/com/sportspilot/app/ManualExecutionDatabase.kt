@@ -132,28 +132,32 @@ interface ManualExecutionDao {
                 bet.resultSourceId.isNullOrBlank()
             )) return false
         if (trackedBet(bet.betId) != null) return false
+        val bankrollWasInitialized = bankrollAccount() != null
         importTrackedBetRow(bet)
         importTrackedLegRows(legs)
-        insertLedgerEntry(ManualLedgerEntryRecord(
-            entryId = "tracked:${bet.betId}:stake",
-            idempotencyKey = "tracked:${bet.betId}:stake",
-            executionId = bet.betId, kind = "tracked_bet_stake_debit",
-            amount = bet.stake, signedDelta = -bet.stake, createdAtMs = bet.createdAtMs
-        ))
-        if (bet.status != "open") {
-            val gross = requireNotNull(bet.grossReturn)
-            val settledAt = requireNotNull(bet.settledAtMs)
-            val source = requireNotNull(bet.resultSourceId)
+        // If the user has not initialized the ledger yet, the later opening balance
+        // is the current bookmaker cash balance; do not debit historical stakes again.
+        if (bankrollWasInitialized) {
             insertLedgerEntry(ManualLedgerEntryRecord(
-                entryId = "tracked:${bet.betId}:return",
-                idempotencyKey = "tracked:${bet.betId}:return",
-                executionId = bet.betId, kind = "tracked_bet_settlement_return",
-                amount = gross, signedDelta = gross, createdAtMs = settledAt
+                entryId = "tracked:${bet.betId}:stake",
+                idempotencyKey = "tracked:${bet.betId}:stake",
+                executionId = bet.betId, kind = "tracked_bet_stake_debit",
+                amount = bet.stake, signedDelta = -bet.stake, createdAtMs = bet.createdAtMs
             ))
+            if (bet.status != "open") {
+                val gross = requireNotNull(bet.grossReturn)
+                val settledAt = requireNotNull(bet.settledAtMs)
+                val source = requireNotNull(bet.resultSourceId)
+                insertLedgerEntry(ManualLedgerEntryRecord(
+                    entryId = "tracked:${bet.betId}:return",
+                    idempotencyKey = "tracked:${bet.betId}:return",
+                    executionId = bet.betId, kind = "tracked_bet_settlement_return",
+                    amount = gross, signedDelta = gross, createdAtMs = settledAt
+                ))
+            }
         }
         return true
     }
-
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTrackedBet(record: TrackedBetRecord)
     @Insert(onConflict = OnConflictStrategy.ABORT)

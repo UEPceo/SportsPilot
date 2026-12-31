@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -444,6 +445,7 @@ class OddsApiClient:
         self.reserve_credits = reserve_credits
         self.max_response_bytes = max_response_bytes
         self._remaining_credits: int | None = None
+        self._request_lock = threading.Lock()
 
     @staticmethod
     def _integer_header(headers: Mapping[str, str], name: str) -> int | None:
@@ -455,6 +457,13 @@ class OddsApiClient:
         return value if value is not None and value >= 0 else None
 
     def _get(
+        self, path: str, query: Mapping[str, str], *, quota_cost: int,
+    ) -> tuple[Any, bytes, Mapping[str, str], int]:
+        # Serialize quota check + request so concurrent workers cannot spend the same reserve.
+        with self._request_lock:
+            return self._get_unlocked(path, query, quota_cost=quota_cost)
+
+    def _get_unlocked(
         self, path: str, query: Mapping[str, str], *, quota_cost: int,
     ) -> tuple[Any, bytes, Mapping[str, str], int]:
         if quota_cost > 0:
@@ -473,7 +482,8 @@ class OddsApiClient:
                 raw = response.read(self.max_response_bytes + 1)
                 headers = {key.lower(): value for key, value in response.headers.items()}
                 if len(raw) > self.max_response_bytes:
-                    raise RuntimeError("The Odds API response exceeded the configured size limit")
+                    self._remaining_credits = None
+                    raise RuntimeError("The Odds API response exceeded the configured size limit; quota state must be refreshed")
                 payload = json.loads(raw)
                 remaining = self._integer_header(headers, "x-requests-remaining")
                 if remaining is not None:

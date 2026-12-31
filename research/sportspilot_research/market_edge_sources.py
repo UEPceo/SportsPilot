@@ -149,6 +149,70 @@ def bwin_page_observations(
     return tuple(observations)
 
 
+
+def european_bookmaker_event_observations(
+    events: Sequence[Mapping[str, Any]],
+    *,
+    received_at: datetime,
+    canonical_by_event: Mapping[str, str],
+    raw_response: bytes,
+) -> tuple[Observation, ...]:
+    """Normalize EU h2h quotes from each returned bookmaker without granting eligibility."""
+    captured = parse_utc(received_at)
+    if not raw_response:
+        raise ValueError("original The Odds API response bytes are required")
+    observations: list[Observation] = []
+    for event in events:
+        event_id = str(event.get("id", ""))
+        canonical_id = canonical_by_event.get(event_id)
+        home = str(event.get("home_team", ""))
+        away = str(event.get("away_team", ""))
+        if not event_id or not home or not away:
+            continue
+        try:
+            commence = parse_utc(str(event.get("commence_time")))
+        except ValueError:
+            commence = None
+        for bookmaker in event.get("bookmakers", []):
+            if not isinstance(bookmaker, Mapping):
+                continue
+            bookmaker_key = str(bookmaker.get("key", "")).strip().casefold()
+            if not bookmaker_key or bookmaker_key.startswith("bwin"):
+                continue
+            for market in bookmaker.get("markets", []):
+                if not isinstance(market, Mapping) or market.get("key") != "h2h":
+                    continue
+                try:
+                    provider_timestamp = parse_utc(str(market.get("last_update")))
+                except ValueError:
+                    provider_timestamp = None
+                for outcome in market.get("outcomes", []):
+                    if not isinstance(outcome, Mapping):
+                        continue
+                    selection = _selection(str(outcome.get("name", "")), home, away)
+                    if selection is None:
+                        continue
+                    try:
+                        odds = float(outcome.get("price"))
+                    except (TypeError, ValueError):
+                        continue
+                    observations.append(Observation(
+                        source=f"the_odds_api:{bookmaker_key}",
+                        provider_event_id=event_id,
+                        canonical_event_id=canonical_id,
+                        selection=selection,
+                        decimal_odds=odds,
+                        received_at=captured,
+                        provider_timestamp=provider_timestamp,
+                        market_status="unknown",
+                        delayed=None,
+                        raw_response=raw_response,
+                        available_volume=None,
+                        commence_at=commence,
+                    ))
+    return tuple(observations)
+
+
 def pinnacle_event_observations(
     events: Sequence[Mapping[str, Any]],
     *,

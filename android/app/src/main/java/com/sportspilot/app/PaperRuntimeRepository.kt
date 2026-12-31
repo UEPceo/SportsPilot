@@ -82,13 +82,8 @@ class PaperRuntimeRepository(private val dao: SportsPilotDao) {
         if (decision.status != "open" || decision.settledAtMs != null || nowMs <= decision.createdAtMs) {
             return PaperSettlementResult.Rejected("paper_decision_not_open_or_invalid_time")
         }
-        val grossReturn = when (outcome) {
-            "won" -> decision.stake * decision.executableOdds
-            "lost" -> 0.0
-            "void", "push" -> decision.stake
-            else -> return PaperSettlementResult.Rejected("unsupported_or_ambiguous_outcome")
-        }
-        if (!grossReturn.isFinite() || grossReturn < 0.0) return PaperSettlementResult.Rejected("invalid_settlement_return")
+        val grossReturn = PaperSettlementPolicy.expectedGrossReturn(outcome, decision.stake, decision.executableOdds)
+            ?: return PaperSettlementResult.Rejected("unsupported_outcome_or_invalid_return")
         val settlementKey = "$decisionKey:settlement"
         val settlement = PaperSettlementRecord(
             idempotencyKey = settlementKey, decisionKey = decisionKey,

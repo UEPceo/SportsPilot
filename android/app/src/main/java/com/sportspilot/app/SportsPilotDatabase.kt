@@ -146,13 +146,10 @@ interface SportsPilotDao {
         ) return false
         val decision = paperDecision(decisionKey) ?: return false
         if (decision.status != "open" || decision.settledAtMs != null || settlement.settledAtMs <= decision.createdAtMs) return false
-        val expectedReturn = when (settlement.outcome) {
-            "won" -> decision.stake * decision.executableOdds
-            "lost" -> 0.0
-            "void", "push" -> decision.stake
-            else -> return false
-        }
-        if (!expectedReturn.isFinite() || kotlin.math.abs(settlement.grossReturn - expectedReturn) >
+        val expectedReturn = PaperSettlementPolicy.expectedGrossReturn(
+            settlement.outcome, decision.stake, decision.executableOdds
+        ) ?: return false
+        if (kotlin.math.abs(settlement.grossReturn - expectedReturn) >
             1e-8 * maxOf(1.0, kotlin.math.abs(expectedReturn))) return false
         val account = paperAccount(decision.runtimeId) ?: return false
         if (!account.bankrollBalance.isFinite() || !account.totalExposure.isFinite() ||
@@ -166,10 +163,10 @@ interface SportsPilotDao {
         val nextBalance = account.bankrollBalance + settlement.grossReturn
         val nextTotalExposure = account.totalExposure - decision.stake
         if (!nextBalance.isFinite() || !nextTotalExposure.isFinite() || nextTotalExposure < -1e-8) return false
-        insertPaperSettlement(settlement)
-        insertPaperLedgerEntry(ledgerEntry.copy(balanceAfter = nextBalance))
         val changed = markPaperDecisionSettled(decisionKey, "settled_" + settlement.outcome, settlement.settledAtMs)
         if (changed != 1) return false
+        insertPaperSettlement(settlement)
+        insertPaperLedgerEntry(ledgerEntry.copy(balanceAfter = nextBalance))
         upsertPaperAccount(account.copy(
             bankrollBalance = nextBalance,
             totalExposure = maxOf(0.0, nextTotalExposure),

@@ -12,7 +12,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 ## P1 — Núcleo cuantitativo
 - [x] Validación de cuotas decimales, probabilidad implícita, overround y no-vig proporcional.
 - [x] EV bruto/neto, probabilidad conservadora y gates de Kelly fraccional.
-- [ ] Ampliar pruebas de propiedades, redondeo, odds inválidas, mercados incompletos y no-vig alternativo.
+- [x] No-vig proporcional, power y Shin con tests de normalización y entradas inválidas; ampliar pruebas de propiedades y mercados incompletos.
 - [x] Primitiva Rust de edge conservador con incertidumbre y controles de frescura/identidad; falta validación con datos deportivos.
 
 ## P2 — Risk Engine y portfolio
@@ -23,7 +23,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Catálogo/versionado de buckets y límites de concentración multi-bucket.
 - [x] Límites por ventana temporal, pérdida realizada acumulada y rachas mediante snapshot validado; snapshots obsoletos bloquean nuevas apuestas.
 - [ ] Política persistente de reset/rearme manual del circuit breaker.
-- [ ] Pruebas de concurrencia, límites acumulados y escenarios extremos.
+- [x] Circuit breaker determinista por racha, drawdown intradía/semanal, error de feed y discrepancia de saldo; [ ] persistencia, rearme manual y pruebas de concurrencia.
 
 ## P3 — Persistencia, ledger y reconciliación
 - [x] Room schema v1, DAO y transacciones para catálogo deportivo, eventos, mercados, cuotas actuales, snapshots y estado de sincronización.
@@ -69,7 +69,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Evaluación segmentada por deporte, mercado, modelo y versión.
 - [x] Gate de calidad con muestra mínima, calibración y bootstrap de yield neto.
 - [x] Comparación paired OOS de challenger/incumbent con cohorte y outcomes idénticos.
-- [ ] Walk-forward/OOS completo, CLV y análisis por segmento sobre datos reales.
+- [x] Primitiva CLV respecto a probabilidad justa de cierre y clasificación inicial stale/steam; [ ] walk-forward/OOS completo y CLV por segmento con datos reales.
 - [ ] Detección de drift, promoción conectada a un registry persistente y rollback.
 - [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops en pipelines productivos.
 
@@ -84,7 +84,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [ ] Dashboard de oportunidades, apuestas PAPER, balance, rendimiento, ajustes y notificaciones.
 
 ## P9 — Validación competitiva y LIVE readiness
-- [ ] Backtesting reproducible con costes, límites y cuotas realmente disponibles.
+- [x] Contrato preflight de ejecución con re-quote conceptual, deterioro de precio, edad y presupuesto de latencia; [ ] backtesting reproducible con costes, límites y cuotas realmente disponibles.
 - [ ] Evidencia OOS suficiente por deporte/mercado y estabilidad neta tras costes.
 - [ ] Auditoría de seguridad, permisos, límites operativos y reconciliación.
 - [ ] LIVE solo tras autorización expresa y cumplimiento independiente de todos los gates.

@@ -6,6 +6,9 @@ Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
 |---|---|---|
 | Repository foundation | IMPLEMENTED | Rust workspace, Android project, Python package and CI |
 | Rust probability/value | IMPLEMENTED | Odds, overround, no-vig, EV and conservative probability |
+| Market de-vigging and CLV | PARTIAL | Proportional, power and Shin methods; multi-source fair probability and CLV primitive; no real sharp-feed validation or measured closing-line dataset |
+| Execution preflight and telemetry | PARTIAL | Re-quote gate, price deterioration, quote age, latency budget, partial-fill and response telemetry contracts; no authorized operator execution adapter |
+| Operational survival | PARTIAL | Circuit-breaker primitives and half-edge bootstrap Monte Carlo; durable breaker state, manual re-arm, real telemetry and reconciled dataset pending |
 | Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models |
 | Rust Android FFI | PARTIAL | JSON contract, JNI bridge and Gradle native build for arm64-v8a/x86_64; device smoke test pending |
 | Model registry | PARTIAL | Room v2 immutable model/version identity, explicit approval/revocation, OOS sample/window, Brier/ECE and positive net-yield lower-bound gates; no validated production model registered |

@@ -31,6 +31,7 @@ object ReferenceOpportunityEngine {
     fun evaluate(
         estimate: FootballDataMatchEstimate?,
         event: OddsApiReferenceEvent,
+        targetKickoffAtMs: Long,
         nowMs: Long,
         maximumAgeMs: Long = 120_000L,
         maximumKickoffDifferenceMs: Long = 90L * 60L * 1_000L,
@@ -49,7 +50,7 @@ object ReferenceOpportunityEngine {
         val updated = event.marketUpdatedAtMs ?: return rejected("missing_market_timestamp")
         if (kickoff <= nowMs || estimate.asOfMs > nowMs) return rejected("not_pre_match")
         if (updated > nowMs || nowMs - updated > maximumAgeMs) return rejected("stale_reference_quote")
-        if (abs(kickoff - estimateKickoff(event, estimate)) > maximumKickoffDifferenceMs) {
+        if (targetKickoffAtMs <= nowMs || abs(kickoff - targetKickoffAtMs) > maximumKickoffDifferenceMs) {
             return rejected("kickoff_mismatch")
         }
         if (normalize(event.homeTeam) != normalize(estimate.homeTeamName) ||
@@ -92,8 +93,6 @@ object ReferenceOpportunityEngine {
         return ReferenceEventEvaluation(event.providerEventId, true, null, opportunities)
     }
 
-    private fun estimateKickoff(event: OddsApiReferenceEvent, estimate: FootballDataMatchEstimate): Long =
-        event.commenceAtMs ?: estimate.asOfMs
 
     private fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")

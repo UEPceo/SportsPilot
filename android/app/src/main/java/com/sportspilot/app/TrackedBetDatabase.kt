@@ -80,6 +80,25 @@ interface TrackedBetDao {
         insertLegs(legs)
     }
 
+    @Query("SELECT * FROM tracked_bet_legs WHERE betId = :betId ORDER BY legId")
+    suspend fun allLegsForBet(betId: String): List<TrackedBetLegRecord>
+
+    @Transaction
+    suspend fun recordLegResult(betId: String, legId: String, outcome: String, at: Long, source: String): Boolean {
+        require(outcome in setOf("won", "lost", "void", "push") && at > 0L && source.isNotBlank())
+        val bet = allBets().singleOrNull { it.betId == betId } ?: return false
+        if (bet.status != "open") return false
+        val current = allLegsForBet(betId).singleOrNull { it.legId == legId } ?: return false
+        if (current.status != "open" || markLeg(legId, outcome, outcome) != 1) return false
+        val updated = allLegsForBet(betId)
+        if (updated.any { it.status == "open" }) return true
+        val lost = updated.any { it.status == "lost" }
+        val winningOdds = updated.filter { it.status == "won" }.fold(1.0) { acc, leg -> acc * leg.acceptedOdds }
+        val gross = if (lost) 0.0 else bet.stake * winningOdds
+        val finalStatus = if (lost) "lost" else if (gross > bet.stake) "won" else "void"
+        return settleBet(betId, finalStatus, at, gross, gross - bet.stake, source) == 1
+    }
+
     @Transaction
     suspend fun settleSingle(bet: TrackedBetRecord, leg: TrackedBetLegRecord, observation: TrackedBetLearnerObservation?) {
         require(leg.betId == bet.betId && bet.status == "open" && leg.status in setOf("won", "lost", "void", "push"))

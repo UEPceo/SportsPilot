@@ -8,6 +8,10 @@ SportsPilot separates three quantities: model edge (probability versus a fair ma
 
 The Rust core provides proportional, power and Shin de-vigging for complete mutually exclusive outcomes. Inputs must belong to one event, one canonical market and one coherent source snapshot. Exchange prices are adjusted for commission before de-vigging. Incomplete outcome sets are not a valid reference market. Multi-source aggregation returns the mean fair probability, source count and dispersion; it is not a substitute for source-quality weighting or sharp-bookmaker validation.
 
+## Probability calibration
+
+Python includes a Platt calibration fit over a timestamp-bounded calibration sample. The fitted calibrator can only score prediction timestamps strictly after its training cutoff. The fitter requires both outcome classes and a configurable minimum sample. It is an initial calibration layer; calibration fitting must be performed on a dedicated chronological calibration window, separate from model fitting and final OOS evaluation. Calibration parameters and sample fingerprints must be registered before any promotion.
+
 ## CLV and line movement
 
 CLV is measured against a de-vigged closing probability: closing fair odds = 1 / closing fair probability; CLV fraction = entry odds / closing fair odds - 1. Positive CLV means the entry price beat the fair close. Track both probability-point and price-based CLV, segmented by sport, market, source, time-to-start and execution latency. Do not treat CLV as proof of profit; it is a diagnostic requiring a large, pre-registered sample.
@@ -16,7 +20,7 @@ Line classification distinguishes stale observations from moves in favor/against
 
 ## Execution preflight and latency
 
-Before any simulated order, the caller must obtain a fresh quote and re-evaluate the conservative probability, all costs, price deterioration, market-open state and latency budget. The preflight gate aborts on stale quotes, closed markets, excessive latency, price deterioration or insufficient net EV. Execution telemetry models quote receipt, decision, preflight, response, requested/accepted odds, requested/accepted stake, commission and partial-fill fraction.
+Before any simulated order, the caller must obtain a fresh quote and re-evaluate the conservative probability, all costs, price deterioration, market-open state and latency budget. The preflight gate aborts on stale quotes, closed markets, excessive latency, price deterioration or insufficient net EV. Execution telemetry models quote receipt, decision, preflight, response, requested/accepted odds, requested/accepted stake, commission and partial-fill fraction. Python latency profiling reports p50/p95/p99, maximum quote-to-preflight latency, stale-quote rate and latency-budget breach rate.
 
 SportsPilot has no authorized automated bookmaker execution adapter. These contracts are for PAPER/shadow measurement only. A timeout must be represented as an unknown outcome and reconciled by stable client idempotency key and operator ticket identity before any retry; the current execution contract does not itself implement that state machine.
 

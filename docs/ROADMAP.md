@@ -53,7 +53,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Registro persistente de modelos/versiones, gates OOS, calibración y yield neto; promoción explícita y revocación.
 - [x] Persistencia de predicciones con procedencia de modelo y hash del snapshot de features.
 - [ ] Generador de predicciones y feature store con datos deportivos autorizados.
-- [ ] Calibración entrenada, incertidumbre predictiva y detección de drift con datos reales.
+- [x] Calibrador Platt con ventana temporal y corte de entrenamiento explícito; [ ] calibración entrenada por segmento, incertidumbre predictiva y detección de drift con datos reales.
 
 ## P6 — PAPER end-to-end
 - [x] Gate Android de calidad de cuota: identidad, odds, suspensión, timestamps futuros y frescura.
@@ -69,7 +69,7 @@ PAPER continuo es el objetivo de configuración, no una afirmación de que el ru
 - [x] Evaluación segmentada por deporte, mercado, modelo y versión.
 - [x] Gate de calidad con muestra mínima, calibración y bootstrap de yield neto.
 - [x] Comparación paired OOS de challenger/incumbent con cohorte y outcomes idénticos.
-- [x] Primitiva CLV respecto a probabilidad justa de cierre y clasificación inicial stale/steam; [ ] walk-forward/OOS completo y CLV por segmento con datos reales.
+- [x] Primitiva CLV respecto a probabilidad justa de cierre y clasificación inicial stale/steam; [x] perfil de latencia p50/p95/p99, stale rate y budget breaches; [ ] walk-forward/OOS completo y CLV por segmento con datos reales.
 - [ ] Detección de drift, promoción conectada a un registry persistente y rollback.
 - [ ] Evitar leakage, selección retrospectiva, survivorship bias y feedback loops en pipelines productivos.
 

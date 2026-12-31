@@ -258,6 +258,7 @@ mod tests {
     #[test]
     fn ranking_is_deterministic_and_prefers_higher_net_ev() {
         let mut lower = candidate();
+        lower.selection_id = "away";
         lower.decimal_odds = 1.9;
         let result = rank([lower, candidate()]).unwrap();
         assert_eq!(result.len(), 2);

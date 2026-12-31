@@ -1,0 +1,50 @@
+# Pre-match Bwin vs Pinnacle market-edge collector
+
+## Research question
+Test whether Bwin Spain pre-match football 1X2 prices deviate from a Pinnacle reference enough to produce net EV after the configured commission. The collector is read-only and has no betting, order-placement, browser-automation, or live-key code path.
+
+## Architecture
+- research/sportspilot_research/market_edge_collector.py: config, immutable evidence store, exact event matching, no-vig reference, EV, signal gates, CLV and event-cluster bootstrap.
+- Existing sportspilot_research.bwin.BwinSportsApi: authorized, read-only Entain Sports API client.
+- OddsApiClient: read-only The Odds API v4 client; API key sent in x-api-key header.
+- SQLite WAL + FULL synchronous mode. Raw observations are insert-only; SQL triggers reject update/delete. A duplicate observation hash is ignored.
+
+## Hard gates
+- Configure 3–5 soccer league keys in SPORTSPILOT_SOCCER_LEAGUES.
+- Bwin raw response persistence is disabled unless SPORTSPILOT_BWIN_STORAGE_PERMISSION=true. This is intentionally separate from API authorization: Entain's public technical terms require partner approval and prohibit reproducing/copying API information without prior written permission. Obtain written permission specifically covering retention of raw and normalized observations before enabling.
+- The Odds API terms permit indefinite storage and research use. Pinnacle appears in the EU bookmaker catalogue; its listing is explicitly sourced from its public website and may incur a delay. The exact delay is not published in the documentation, so it remains NO VERIFICADO.
+- Bwin's documented sportsbook fixtures expose markets/options/prices and open/closed state. Exchange-style back/lay depth and traded/available volume are NO VERIFICADO; the collector stores these as null and will not emit a signal when required liquidity is unknown.
+- The Odds API bookmaker last_update is captured as provider timestamp; Bwin's documented fixture/price schema does not establish a reliable quote-publication timestamp. Missing provider timestamps fail the strict signal gate.
+- No signal unless both sources are fresh, timestamped, aligned, open, before kickoff, and Bwin available volume meets the configured minimum. A missing/unknown value is not imputed.
+- Event matching uses exact normalized competition/team identities and a kickoff tolerance. Anything else enters manual review; fuzzy matching never assigns a canonical event.
+- Reference probabilities use proportional no-vig from the unadjusted Pinnacle 1X2 prices. Commission is applied only in EV = p*(odds-1)*(1-c) - (1-p).
+- CLV is computed after the event against the last valid reference observation received before kickoff. Closing data is never read by signal generation.
+- One signal per canonical event and selection, enforced by a unique database constraint.
+
+## Environment
+- SPORTSPILOT_BWIN_AUTHORIZED=true
+- SPORTSPILOT_BWIN_STORAGE_PERMISSION=true only after express written Entain approval for data retention
+- SPORTSPILOT_BWIN_ACCESS_ID, SPORTSPILOT_BWIN_ACCESS_ID_TOKEN
+- SPORTSPILOT_ODDS_API_KEY
+- SPORTSPILOT_SOCCER_LEAGUES (3–5 comma-separated The Odds API soccer keys)
+- SPORTSPILOT_BWIN_COMMISSION (default 0; must be set to the actual applicable rate)
+- SPORTSPILOT_MIN_LIQUIDITY (default 100; currency/units must be confirmed)
+- SPORTSPILOT_COLLECTOR_DB
+
+## Verified provider facts (checked 2026-12-31)
+| Topic | Bwin Entain Sports API | The Odds API |
+|---|---|---|
+| Access | Partner registration, Legal approval and individual Access ID/Token required | API key subscription |
+| API type | REST GET endpoints; fixtures contain markets/options/prices | REST v4 JSON |
+| Refresh / delay | Fixtures refresh interval 2 s; minimum poll interval 2 s per sport+language | Pinnacle is listed under EU and may be delayed; exact delay NO VERIFICADO |
+| Limits | 200 requests / 5 s per Access ID; one parallel session per endpoint/sport; since required after first call; cache fixtures/index/scoreboards | 1 credit per region per market for current odds; historical odds 10 credits per region per market |
+| Timestamps | Fixture start/cutoff and price timestamp fields need schema-level verification; publication timestamp NO VERIFICADO | bookmaker last_update in response; source timestamp semantics beyond this field NO VERIFICADO |
+| Liquidity | Back/lay and available volume NO VERIFICADO for sportsbook feed | No order-book depth/available stake in documented odds schema |
+| Retention | Express prior written permission to reproduce/copy API information; raw retention right NO VERIFICADO until confirmed in writing | Terms permit indefinite storage and derived research values |
+| Price | API partner/commercial terms NO VERIFICADO | Public plans observed: 500 credits/month free; 20k $30/month; 100k $59/month; 5m $119/month; 15m $249/month (USD, subject to change) |
+
+## Statistical report requirements
+Daily report must include event/league coverage, expected vs received snapshots, data gaps, manual-match queue, signals, observed liquidity coverage, API credits, CLV and event-cluster bootstrap confidence interval. A signal count of zero caused by missing timestamp/liquidity permission must be reported as a data limitation, not evidence that the hypothesis is false.
+
+## Not yet production-ready
+This commit establishes the evidence model and quantitative gates. It does not claim that a 24/7 service, authenticated Bwin feed, Pinnacle latency characterization, volume measurement, complete CLV pipeline, or profitability result is operational. Those require authorized credentials, written retention rights, and measured provider data.

@@ -1,5 +1,6 @@
 package com.sportspilot.app
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -36,7 +37,7 @@ data class ModelRegistryRecord(
     val registeredAtMs: Long,
     val approvedAtMs: Long?,
     val revokedAtMs: Long?,
-    val modelKind: String = "pre_match"
+    @ColumnInfo(defaultValue = "'pre_match'") val modelKind: String = "pre_match"
 )
 
 @Entity(

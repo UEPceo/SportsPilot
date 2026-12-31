@@ -27,4 +27,4 @@ line-length = 100
 
 [tool.ruff.lint.isort]
 known-first-party = ["sportspilot_research"]
-lines-after-imports = 1
+lines-after-imports = 2

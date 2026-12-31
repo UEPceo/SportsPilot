@@ -57,7 +57,9 @@ def test_walk_forward_calibration_and_holdout_are_chronological():
     assert report.calibrated_test.sample_size == report.test_sample_size
     assert 0.05 <= report.temperature <= 20.0
     assert sum(row.sample_size for row in report.calibration_bins) == report.test_sample_size
-    assert report.validation_status == "probability_holdout_only_not_market_edge_or_profit_validation"
+    assert report.validation_status == (
+        "probability_holdout_only_not_market_edge_or_profit_validation"
+    )
 
 
 def test_walk_forward_excludes_results_without_availability_timestamp():

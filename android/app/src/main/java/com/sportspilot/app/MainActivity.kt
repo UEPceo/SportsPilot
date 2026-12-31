@@ -1014,7 +1014,8 @@ private fun TrackedBetSettlementCard(
     onSettled: suspend () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val db = remember { ManualExecutionDatabase.get(LocalContext.current).dao() }
+    val context = LocalContext.current
+    val db = remember { ManualExecutionDatabase.get(context).dao() }
     var outcomes by remember(bet.betId) { mutableStateOf(List(legs.size) { "" }) }
     var gross by remember(bet.betId) { mutableStateOf("") }
     var source by remember(bet.betId) { mutableStateOf("") }

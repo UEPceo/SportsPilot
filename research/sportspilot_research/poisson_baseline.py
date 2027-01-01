@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import exp
 
+from .competitions import get_free_competition
 from .football_data import MatchResult
 
 
@@ -34,7 +35,8 @@ class BaselinePrediction1X2:
     away_history_matches: int
     training_matches: int
     prior_strength_matches: float
-    model_id: str = "poisson_venue_baseline_v1"
+    competition_code: str
+    model_id: str
 
     @property
     def probabilities(self) -> tuple[float, float, float]:
@@ -51,12 +53,19 @@ def _poisson_pmf(rate: float, maximum_goals: int) -> tuple[float, ...]:
 def derive_venue_rates(
     matches: Sequence[MatchResult],
     as_of: datetime,
+    *,
+    competition_code: str = "PD",
 ) -> tuple[TeamVenueRates, ...]:
     """Build venue-specific team rates using completed matches strictly before as_of."""
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
+    if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+        raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+    competition_code = get_free_competition(competition_code).code
     totals: dict[int, list[int]] = defaultdict(lambda: [0, 0, 0, 0, 0, 0])
     for match in matches:
+        if match.competition_code != competition_code:
+            continue
         if not match.finished or match.utc_date >= as_of:
             continue
         if None in (match.home_team_id, match.away_team_id, match.home_goals, match.away_goals):
@@ -91,6 +100,7 @@ def predict_1x2_poisson_baseline(
     *,
     prior_strength_matches: float = 5.0,
     maximum_goals: int = 15,
+    competition_code: str = "PD",
 ) -> BaselinePrediction1X2:
     """Estimate 1X2 with venue rates shrunk to league scoring priors.
 
@@ -99,6 +109,9 @@ def predict_1x2_poisson_baseline(
     """
     if decision_at.tzinfo is None or decision_at.utcoffset() is None:
         raise ValueError("decision_at must be timezone-aware")
+    if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+        raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+    competition_code = get_free_competition(competition_code).code
     if home_team_id == away_team_id:
         raise ValueError("home and away team must differ")
     if prior_strength_matches <= 0:
@@ -108,7 +121,8 @@ def predict_1x2_poisson_baseline(
 
     history = [
         match for match in matches
-        if match.finished and match.utc_date < decision_at
+        if match.competition_code == competition_code
+        and match.finished and match.utc_date < decision_at
         and match.home_team_id is not None and match.away_team_id is not None
         and match.home_goals is not None and match.away_goals is not None
     ]
@@ -120,7 +134,7 @@ def predict_1x2_poisson_baseline(
     if league_home_goals <= 0 or league_away_goals <= 0:
         raise ValueError("league scoring priors must be positive")
 
-    rates = {row.team_id: row for row in derive_venue_rates(history, decision_at)}
+    rates = {row.team_id: row for row in derive_venue_rates(history, decision_at, competition_code=competition_code)}
     home = rates.get(home_team_id)
     away = rates.get(away_team_id)
     if home is None or away is None or home.home_matches == 0 or away.away_matches == 0:
@@ -160,4 +174,6 @@ def predict_1x2_poisson_baseline(
         expected_away_goals=expected_away, home_history_matches=home.home_matches,
         away_history_matches=away.away_matches, training_matches=len(history),
         prior_strength_matches=prior_strength_matches,
+        competition_code=competition_code,
+        model_id=f"poisson_venue_baseline_v1:{competition_code}",
     )

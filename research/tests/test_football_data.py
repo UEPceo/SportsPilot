@@ -80,3 +80,29 @@ def test_client_routes_standings_and_matches_to_selected_competition():
 def test_client_rejects_malformed_competition_code():
     with pytest.raises(ValueError, match="competition_code"):
         FootballDataClient("secret", competition_code="../PL")
+
+
+def test_single_client_shares_rate_budget_and_stamps_each_competition():
+    calls = []
+
+    def transport(url, _headers, _timeout):
+        calls.append(url)
+        return {"matches": [{
+            "id": len(calls), "utcDate": "2026-12-31T19:00:00Z", "status": "SCHEDULED",
+            "homeTeam": {"id": 10, "name": "Home"}, "awayTeam": {"id": 20, "name": "Away"},
+            "score": {"fullTime": {"home": None, "away": None}},
+        }]}
+
+    client = FootballDataClient("secret", requests_per_minute=2, transport=transport)
+    pd_match = client.get_matches(competition_code="PD")[0]
+    pl_match = client.get_matches(competition_code="PL")[0]
+    assert pd_match.competition_code == "PD"
+    assert pl_match.competition_code == "PL"
+    with pytest.raises(RuntimeError, match="budget exhausted"):
+        client.get_matches(competition_code="BL1")
+
+
+def test_client_rejects_competition_outside_declared_free_tier():
+    client = FootballDataClient("secret", transport=lambda *_: {"matches": []})
+    with pytest.raises(ValueError, match="not in the declared free-tier registry"):
+        client.get_matches(competition_code="MLS")

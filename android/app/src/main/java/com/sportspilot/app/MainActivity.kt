@@ -707,16 +707,16 @@ private fun FootballDataConnectionCard() {
     var token by remember { mutableStateOf(runCatching { FootballDataCredentialStore.load(context) }.getOrNull().orEmpty()) }
     var snapshot by remember { mutableStateOf<FootballDataSnapshot?>(null) }
     var estimates by remember { mutableStateOf(emptyList<FootballDataMatchEstimate>()) }
-    var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar LaLiga.") }
+    var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar las seis ligas.") }
     var busy by remember { mutableStateOf(false) }
     val season = remember { val today = java.time.LocalDate.now(); if (today.monthValue >= 7) today.year else today.year - 1 }
 
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("football-data.org · LaLiga", style = MaterialTheme.typography.titleMedium)
+            Text("football-data.org · seis ligas prioritarias", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Datos oficiales de competición, clasificación y partidos. El token se cifra con Android Keystore. " +
-                    "Cada actualización manual realiza 2 peticiones (clasificación y calendario/resultados); no se ejecuta en segundo plano.",
+                    "Actualización manual de seis competiciones: 12 peticiones, espaciadas para respetar el límite de 10/minuto del plan gratuito. No hay sondeo en segundo plano.",
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(
@@ -731,37 +731,59 @@ private fun FootballDataConnectionCard() {
                     busy = true
                     snapshot = null
                     estimates = emptyList()
-                    status = "Validando token y consultando LaLiga…"
+                    status = "Validando token y sincronizando seis competiciones (12 llamadas)…"
                     try {
-                        val result = withContext(Dispatchers.IO) {
-                            FootballDataCredentialStore.save(context, token.trim())
-                            val loaded = FootballDataAndroidClient(token.trim()).loadLaLiga(season)
-                            val now = System.currentTimeMillis()
-                            database.dao().upsertSport(SportRecord(
-                                sportId = "soccer_spain_la_liga",
-                                name = "LaLiga · football-data.org",
-                                updatedAtMs = now
-                            ))
-                            loaded.fixtures.forEach { database.dao().upsertFixture(it) }
-                            val researchEstimates = loaded.fixtures.mapNotNull { fixture ->
-                                FootballDataFeatureEngine.estimate(database.dao(), fixture.fixtureId, now)
+                        FootballDataCredentialStore.save(context, token.trim())
+                        val api = FootballDataAndroidClient(token.trim())
+                        val loaded = mutableListOf<FootballDataSnapshot>()
+                        val failures = mutableListOf<String>()
+                        FootballCompetitionRegistry.priority.forEachIndexed { index, competition ->
+                            try {
+                                val leagueSnapshot = withContext(Dispatchers.IO) {
+                                    val data = api.loadCompetition(competition.code, season)
+                                    val now = System.currentTimeMillis()
+                                    database.dao().upsertSport(SportRecord(
+                                        sportId = competition.sportId,
+                                        name = "${competition.name} · football-data.org",
+                                        updatedAtMs = now
+                                    ))
+                                    data.fixtures.forEach { database.dao().upsertFixture(it) }
+                                    data
+                                }
+                                loaded += leagueSnapshot
+                                status = "Sincronizadas ${loaded.size}/6: ${competition.name}."
+                            } catch (error: Exception) {
+                                failures += "${competition.code}: ${error.message ?: error.javaClass.simpleName}"
                             }
-                            loaded to researchEstimates
+                            if (index < FootballCompetitionRegistry.priority.lastIndex) delay(15_500L)
                         }
-                        snapshot = result.first
-                        estimates = result.second
-                        status = "Conexión correcta · temporada ${result.first.season}/${result.first.season + 1} · " +
-                            "${result.second.size} estimaciones 1X2 calculadas con historial disponible."
+                        val now = System.currentTimeMillis()
+                        val researchEstimates = withContext(Dispatchers.IO) {
+                            loaded.flatMap { data ->
+                                val competition = FootballCompetitionRegistry.get(data.competitionCode)
+                                data.fixtures.mapNotNull { fixture ->
+                                    FootballDataFeatureEngine.estimateFromRecords(
+                                        data.fixtures, fixture.fixtureId, now,
+                                        competitionCode = competition.code
+                                    )
+                                }
+                            }
+                        }
+                        snapshot = loaded.firstOrNull { it.competitionCode == "PD" } ?: loaded.firstOrNull()
+                        estimates = researchEstimates
+                        status = "Sincronización terminada: ${loaded.size}/6 ligas · ${loaded.sumOf { it.fixtures.size }} partidos · " +
+                            "${researchEstimates.size} estimaciones de investigación." +
+                            if (failures.isEmpty()) "" else " Fallos: ${failures.joinToString(" | ")}"
                     } catch (error: Exception) {
                         status = error.message ?: "No se pudo consultar football-data.org."
                     } finally { busy = false }
                 }
-            }) { if (busy) CircularProgressIndicator() else Text("Guardar token y actualizar LaLiga") }
+            }) { if (busy) CircularProgressIndicator() else Text("Guardar token y actualizar seis ligas · 12 llamadas") }
             snapshot?.let { data ->
-                Text("Clasificación · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
+                Text("Clasificación · ${data.competitionName} · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
                 data.standings.take(10).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 Text("Partidos: ${data.matches} · Finalizados: ${data.finishedMatches} · Pendientes/en juego: ${data.upcomingMatches}", style = MaterialTheme.typography.bodySmall)
-                Text("Estimaciones de investigación · Poisson por rendimiento local/visitante", style = MaterialTheme.typography.titleSmall)
+                Text("Estimaciones de investigación multi-liga · Poisson por rendimiento local/visitante", style = MaterialTheme.typography.titleSmall)
                 if (estimates.isEmpty()) {
                     Text("Sin estimaciones: faltan partidos finalizados previos o historial local/visitante suficiente.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -788,7 +810,7 @@ private fun FootballDataConnectionCard() {
                         )
                     }
                 }
-                Text("Estas probabilidades son un baseline de investigación; no generan apuestas ni sustituyen un modelo aprobado.", style = MaterialTheme.typography.bodySmall)
+                Text("Estas probabilidades se mantienen separadas por competición y son baseline de investigación; no generan apuestas ni sustituyen un modelo aprobado.", style = MaterialTheme.typography.bodySmall)
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
             Button(enabled = !busy, onClick = {

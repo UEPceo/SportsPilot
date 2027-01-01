@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -219,7 +219,74 @@ def compare_poisson_challengers(
     )
 
 
-def comparison_to_dict(report: ChallengerComparison) -> dict[str, Any]:
+
+@dataclass(frozen=True)
+class RetrospectiveComparison:
+    comparison: ChallengerComparison
+    availability_embargo_hours: int
+    availability_policy: str
+    caveat: str
+
+
+def compare_poisson_challengers_retrospective(
+    matches: Sequence[MatchResult],
+    *,
+    availability_embargo_hours: int = 48,
+    minimum_holdout_sample: int = 100,
+    holdout_fraction: float = 0.3,
+    half_life_days: float = 120.0,
+    prior_strength_matches: float = 5.0,
+    maximum_history_days: int = 365,
+    bootstrap_iterations: int = 2_000,
+    seed: int = 23,
+) -> RetrospectiveComparison:
+    """Run a retrospective diagnostic with an explicitly assumed result embargo.
+
+    The archive has no result-publication timestamps. Each historical result is
+    therefore treated as unavailable until kickoff + embargo. This is a
+    conservative timing proxy, not evidence of actual provider availability.
+    It must never be labelled strict point-in-time or used to approve a model.
+    """
+    if isinstance(availability_embargo_hours, bool) or availability_embargo_hours < 24:
+        raise ValueError("retrospective availability embargo must be at least 24 hours")
+    if availability_embargo_hours > 168:
+        raise ValueError("retrospective availability embargo must not exceed 168 hours")
+    assumed = [
+        replace(match, last_updated=match.utc_date + timedelta(hours=availability_embargo_hours))
+        for match in matches
+    ]
+    report = compare_poisson_challengers(
+        assumed,
+        minimum_holdout_sample=minimum_holdout_sample,
+        holdout_fraction=holdout_fraction,
+        half_life_days=half_life_days,
+        prior_strength_matches=prior_strength_matches,
+        maximum_history_days=maximum_history_days,
+        bootstrap_iterations=bootstrap_iterations,
+        seed=seed,
+    )
+    report = replace(
+        report,
+        validation_status="retrospective_embargo_proxy_probability_diagnostic_not_point_in_time",
+    )
+    return RetrospectiveComparison(
+        comparison=report,
+        availability_embargo_hours=availability_embargo_hours,
+        availability_policy="assumed_result_available_at_match_kickoff_plus_embargo",
+        caveat=(
+            "OpenFootball does not provide result-publication timestamps. "
+            "The embargo is an explicit assumption, not observed availability; "
+            "this diagnostic is not strict point-in-time validation, market edge, "
+            "CLV, profitability evidence, or model approval."
+        ),
+    )
+
+
+def comparison_to_dict(report: ChallengerComparison | RetrospectiveComparison) -> dict[str, Any]:
+    if isinstance(report, RetrospectiveComparison):
+        payload = asdict(report)
+        payload["comparison"]["holdout_start"] = report.comparison.holdout_start.isoformat()
+        return payload
     payload = asdict(report)
     payload["holdout_start"] = report.holdout_start.isoformat()
     return payload

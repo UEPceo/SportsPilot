@@ -80,8 +80,9 @@ fun MegaFireScreen() {
 
     fun analyze() {
         try {
-            report = JSONObject(RustEngine.analyzeRoulette(store.exportJson()))
-            status = "Análisis actualizado · datos confirmados"
+            val sessionId = store.latestSessionId()
+            report = JSONObject(RustEngine.analyzeRoulette(store.exportJson(sessionId)))
+            status = if (sessionId == null) "Sin tiradas confirmadas" else "Análisis de sesión $sessionId · datos confirmados · sin mezclar sesiones"
         } catch (e: Exception) { status = "Error de análisis: ${e.message}" }
     }
 

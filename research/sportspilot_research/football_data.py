@@ -44,6 +44,7 @@ class MatchResult:
     home_goals: int | None
     away_goals: int | None
     last_updated: datetime | None
+    competition_code: str = "PD"
 
     @property
     def finished(self) -> bool:
@@ -227,6 +228,7 @@ class FootballDataClient:
                 home_goals=_int(full.get("home"), "score.home", optional=True),
                 away_goals=_int(full.get("away"), "score.away", optional=True),
                 last_updated=_timestamp(row.get("lastUpdated"), "lastUpdated"),
+                competition_code=self.competition_code,
             ))
         return tuple(sorted(result, key=lambda match: (match.utc_date, match.match_id)))
 

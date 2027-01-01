@@ -114,3 +114,8 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Rust formatting, Clippy and tests passed in runs 53129490513 and 53129494874.
 - Python Ruff failed only on import ordering in `test_recency_weighted_poisson.py`; corrected in commit 67103fe. The subsequent paired evaluator and its tests were added after that run and require fresh CI.
 - Android CI correctly failed closed because the established debug signing-key cache was absent (`sportspilot-debug-signing-key-v1`). No APK was built or published. The signing key used for the earlier installed APK has not been recovered; a newly generated key must not be presented as an in-place update.
+
+## Match alert context (2027-01-01)
+- Match-event notifications now resolve the persisted Bwin fixture JSON by the same normalized event identity and include the provider fixture name when present; missing names fall back to a neutral label.
+- No Room schema migration is required: the DAO adds a read-only lookup over the existing fixtures table.
+- Score/phase transition classification remains fail-closed and duplicate state observations do not emit alerts.

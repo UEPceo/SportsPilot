@@ -1,0 +1,85 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from sportspilot_research.challenger_evaluation import compare_poisson_challengers
+from sportspilot_research.football_data import MatchResult
+
+
+def season_matches(count: int = 420) -> list[MatchResult]:
+    start = datetime(2024, 8, 1, 15, tzinfo=UTC)
+    rows = []
+    for index in range(count):
+        kickoff = start + timedelta(days=2 * index)
+        home, away = (1, 2) if index % 2 == 0 else (2, 1)
+        home_goals, away_goals = (
+            (2, 0) if index % 3 == 0 else (1, 1) if index % 3 == 1 else (0, 1)
+        )
+        rows.append(
+            MatchResult(
+                match_id=index + 1,
+                utc_date=kickoff,
+                status="FINISHED",
+                matchday=index + 1,
+                home_team_id=home,
+                home_team=f"Team {home}",
+                away_team_id=away,
+                away_team=f"Team {away}",
+                home_goals=home_goals,
+                away_goals=away_goals,
+                last_updated=kickoff + timedelta(hours=3),
+            )
+        )
+    return rows
+
+
+def test_challenger_comparison_uses_identical_chronological_holdout():
+    report = compare_poisson_challengers(
+        season_matches(),
+        minimum_holdout_sample=50,
+        holdout_fraction=0.3,
+        bootstrap_iterations=300,
+        seed=7,
+    )
+    assert report.holdout_sample_size >= 50
+    assert report.total_common_predictions >= report.holdout_sample_size
+    assert report.baseline.sample_size == report.challenger.sample_size
+    assert report.baseline.multiclass_brier >= 0.0
+    assert report.challenger.log_loss > 0.0
+    assert report.brier_delta.lower_95 <= report.brier_delta.upper_95
+    assert report.log_loss_delta.lower_95 <= report.log_loss_delta.upper_95
+    assert report.accuracy_delta.lower_95 <= report.accuracy_delta.upper_95
+    assert report.validation_status == (
+        "chronological_probability_holdout_only_not_market_edge_or_profit"
+    )
+
+
+def test_challenger_comparison_fails_closed_on_small_holdout():
+    with pytest.raises(ValueError, match="insufficient common holdout"):
+        compare_poisson_challengers(
+            season_matches(30),
+            minimum_holdout_sample=50,
+            bootstrap_iterations=200,
+        )
+
+
+def test_challenger_comparison_excludes_results_without_availability_time():
+    rows = season_matches()
+    first = rows[0]
+    rows[0] = MatchResult(
+        match_id=first.match_id,
+        utc_date=first.utc_date,
+        status=first.status,
+        matchday=first.matchday,
+        home_team_id=first.home_team_id,
+        home_team=first.home_team,
+        away_team_id=first.away_team_id,
+        away_team=first.away_team,
+        home_goals=first.home_goals,
+        away_goals=first.away_goals,
+        last_updated=None,
+    )
+    report = compare_poisson_challengers(
+        rows, minimum_holdout_sample=50, bootstrap_iterations=200
+    )
+    assert report.excluded_missing_availability >= 1

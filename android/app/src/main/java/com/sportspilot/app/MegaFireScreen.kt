@@ -37,6 +37,8 @@ fun MegaFireScreen() {
     var pocket by remember { mutableStateOf("") }
     var fire by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<JSONObject?>(null) }
+    var simulation by remember { mutableStateOf<JSONObject?>(null) }
+    var simulationStatus by remember { mutableStateOf("Sin ejecutar") }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
@@ -147,6 +149,36 @@ fun MegaFireScreen() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Tiradas guardadas: $spinCount")
                     Button(onClick = { analyze() }) { Text("Analizar") }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Simulación controlada · 1.000 tiradas", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text("Genera resultados uniformes 0–36 y entre 2 y 3 números Fire aleatorios por tirada. El motor selecciona los 5 números más frecuentes usando exclusivamente el histórico anterior.")
+                Button(onClick = {
+                    try {
+                        val config = JSONObject().apply {
+                            put("spins", 1000); put("warmup", 100); put("picks", 5)
+                            put("fire_min", 2); put("fire_max", 3); put("seed", 20270101L)
+                        }
+                        val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
+                        if (result.has("error")) throw IllegalStateException(result.optString("error"))
+                        simulation = result
+                        simulationStatus = "Simulación completada · semilla reproducible 20270101"
+                    } catch (e: Exception) {
+                        simulationStatus = "Error de simulación: \${e.message}"
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Ejecutar 1.000 tiradas") }
+                Text(simulationStatus)
+                simulation?.let { result ->
+                    Text("Acierto del ganador: \${result.optInt("winner_hits")}/1.000 (\${ "%.2f".format(result.optDouble("winner_hit_rate") * 100) }%)")
+                    Text("Referencia aleatoria teórica con 5 números: \${"%.2f".format(result.optDouble("random_winner_baseline") * 100)}%")
+                    Text("IC 95% Wilson: \${"%.2f".format(result.optDouble("winner_hit_wilson_low") * 100)}%–\${"%.2f".format(result.optDouble("winner_hit_wilson_high") * 100)}%")
+                    Text("Acierto Fire: \${result.optInt("fire_hits")}/1.000 (\${ "%.2f".format(result.optDouble("fire_hit_rate") * 100) }%)")
+                    Text("Referencia Fire aleatoria estimada: \${"%.2f".format(result.optDouble("random_fire_baseline") * 100)}%")
+                    Text("Configuración: \${result.optInt("picks_per_spin")} números · Fire \${result.optInt("fire_count_min")}–\${result.optInt("fire_count_max")} · calentamiento \${result.optInt("warmup_spins")} tiradas")
+                    Text(result.optString("note"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
             }
         }

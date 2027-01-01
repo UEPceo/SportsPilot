@@ -152,11 +152,13 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
         counts[s.pocket as usize] += 1;
         chronological.push(s.pocket);
         accepted += 1;
+        for n in &s.fire_numbers {
+            if *n as usize >= POCKETS { return Err("fire_number_out_of_range"); }
+        }
         if s.fire_confirmed {
             fire_observations += 1;
             let mut seen = [false; POCKETS];
             for n in &s.fire_numbers {
-                if *n as usize >= POCKETS { return Err("fire_number_out_of_range"); }
                 if !seen[*n as usize] {
                     fire[*n as usize] += 1;
                     seen[*n as usize] = true;

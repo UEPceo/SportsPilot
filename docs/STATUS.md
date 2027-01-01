@@ -52,10 +52,12 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Paper reconciliation mismatches are critical incidents and automatically trip the persistent PAPER circuit breaker. Resolution is explicit and auditable.
 
 
-## In-play position management (2026-12-31)
+## In-play position management and match alerts (2027-01-01)
 - Rust In-Play Decision Engine: bounded add-exposure recommendation, cash-out close recommendation when a valid cash-out quote exists, hold and fail-closed suspend; net costs and uncertainty are included.
 - Android Room v7: provider-neutral event-state snapshots, sequence/evidence identity, explicit `modelKind` registry separation, in-play prediction binding to approved model + exact event sequence, and idempotent persisted recommendations for open PAPER positions.
-- Current integration boundary is not yet a continuous live monitor: no verified Bwin scoreboard/event-state adapter, no approved in-play model artifact, no cash-out quote adapter, and no foreground/push session. No live execution.
+- Bwin scoreboard normalization and a user-started foreground capture service persist timestamped score/phase states and current quotes. Provider/partner access and feed coverage remain unverified against an authorized production account.
+- Android notifications are now emitted only for newly persisted, non-duplicate score or phase transitions; minute-only updates and the first observed state do not alert. Classifier unit tests have been added but are not yet CI-verified.
+- No approved in-play model artifact or cash-out quote adapter is available. The monitor therefore reports match-state changes only; it does not calculate new in-play probabilities or recommend add/hold/close actions. No live execution.
 
 
 ## External odds → Rust → manual lifecycle integration (31 Dec 2026)

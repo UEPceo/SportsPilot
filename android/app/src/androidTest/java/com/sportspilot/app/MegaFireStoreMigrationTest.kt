@@ -64,7 +64,7 @@ class MegaFireStoreMigrationTest {
             val updated = JSONArray(store.exportJson("legacy-session"))
             assertEquals(2, updated.length())
             assertTrue(updated.getJSONObject(1).getBoolean("fire_confirmed"))
-            assertEquals(2, JSONArray(store.exportJson("other-session")).length().let { 0 })
+            assertEquals(0, JSONArray(store.exportJson("other-session")).length())
         } finally {
             store.close()
             context.deleteDatabase("mega_fire.db")

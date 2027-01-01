@@ -245,3 +245,14 @@ def test_rust_market_contract_excludes_started_events():
         max_age=timedelta(seconds=120),
         approved_reference_sources=frozenset({"the_odds_api:pinnacle"}),
     ) == []
+
+
+def test_collector_defaults_to_six_major_leagues_without_auto_authorizing_sources(monkeypatch):
+    import sportspilot_research.market_edge_collector as collector
+
+    monkeypatch.delenv("SPORTSPILOT_SOCCER_LEAGUES", raising=False)
+    config = collector.CollectorConfig.from_env()
+    assert config.leagues == collector.DEFAULT_SOCCER_LEAGUES
+    assert config.bwin_authorized is False
+    assert config.bwin_storage_permission is False
+    assert config.odds_api_key == ""

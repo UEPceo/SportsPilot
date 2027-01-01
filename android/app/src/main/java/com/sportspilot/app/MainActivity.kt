@@ -594,7 +594,7 @@ private fun OddsApiConnectionCard() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(OddsApiCredentialStore.load(context).orEmpty()) }
-    var leagueKey by remember { mutableStateOf("soccer_spain_la_liga") }
+    var leagueKey by remember { mutableStateOf(FootballCompetitionRegistry.priority.first().oddsSportKey) }
     var client by remember { mutableStateOf<TheOddsApiClient?>(null) }
     var sports by remember { mutableStateOf(emptyList<OddsApiSport>()) }
     var status by remember { mutableStateOf("Clave pendiente. La consulta del catálogo /sports es gratuita.") }
@@ -604,10 +604,9 @@ private fun OddsApiConnectionCard() {
 
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("The Odds API · referencia Pinnacle", style = MaterialTheme.typography.titleMedium)
+            Text("The Odds API · consenso de bookmakers europeos", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Solo lectura. La clave se cifra con Android Keystore. No se consulta la API automáticamente. " +
-                    "El catálogo /sports no consume créditos; cada consulta de un mercado 1X2 con Pinnacle se reserva como 1 crédito.",
+                "Solo lectura. La clave se cifra con Android Keystore. Sin polling automático. Una consulta EU + h2h cuesta 1 crédito por liga; se recogen las casas disponibles en una sola respuesta.",
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedTextField(
@@ -622,16 +621,12 @@ private fun OddsApiConnectionCard() {
                 scope.launch {
                     busy = true
                     try {
-                        withContext(Dispatchers.IO) {
-                            OddsApiCredentialStore.save(context, apiKey.trim())
-                        }
+                        withContext(Dispatchers.IO) { OddsApiCredentialStore.save(context, apiKey.trim()) }
                         client = TheOddsApiClient(apiKey.trim())
                         status = "Clave guardada cifrada. Consulta el catálogo para comprobar acceso."
                     } catch (error: Exception) {
                         status = error.message ?: "No se pudo guardar la clave."
-                    } finally {
-                        busy = false
-                    }
+                    } finally { busy = false }
                 }
             }) { Text("Guardar clave de forma segura") }
             Button(enabled = !busy && apiKey.isNotBlank(), onClick = {
@@ -649,38 +644,52 @@ private fun OddsApiConnectionCard() {
                         status = "Catálogo recibido: ${sports.size} deportes/competiciones."
                     } catch (error: Exception) {
                         status = error.message ?: "Fallo consultando catálogo."
-                    } finally {
-                        busy = false
-                    }
+                    } finally { busy = false }
                 }
             }) { Text("Comprobar catálogo gratuito") }
             val soccerSports = sports.filter { it.key.startsWith("soccer_") }
             if (soccerSports.isNotEmpty()) {
                 Text("Claves de fútbol detectadas: " + soccerSports.take(12).joinToString { it.key }, style = MaterialTheme.typography.bodySmall)
             }
+            Text("Competición para consultar:", style = MaterialTheme.typography.labelLarge)
+            Row(
+                Modifier.fillMaxWidth().then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FootballCompetitionRegistry.priority.forEach { competition ->
+                    androidx.compose.material3.FilterChip(
+                        selected = leagueKey == competition.oddsSportKey,
+                        onClick = { leagueKey = competition.oddsSportKey },
+                        label = { Text(competition.code) }
+                    )
+                }
+            }
             OutlinedTextField(
                 value = leagueKey,
                 onValueChange = { leagueKey = it.trim() },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Sport key (ej. soccer_spain_la_liga)") },
+                label = { Text("The Odds API sport key") },
                 singleLine = true
             )
             Button(enabled = !busy && client != null && leagueKey.startsWith("soccer_"), onClick = {
                 scope.launch {
                     busy = true
                     try {
-                        val result = withContext(Dispatchers.IO) { client!!.getPinnacle1x2(leagueKey) }
-                        eventSummary = "Eventos: ${result.events} · eventos con Pinnacle: ${result.pinnacleEvents} · mercados 1X2 completos: ${result.completeOneXTwoMarkets}"
-                        quota = "Créditos restantes: ${result.creditsRemaining ?: "no informado"} · usados: ${result.creditsUsed ?: "no informado"} · coste última llamada: ${result.lastRequestCost ?: "no informado"}"
-                        status = if (result.pinnacleEvents > 0) "Respuesta recibida. Datos de referencia transitorios; todavía no son oportunidades operativas."
-                            else "Respuesta válida, pero no se han recibido cuotas Pinnacle para esta competición."
+                        val activeClient = client ?: error("Comprueba primero el catálogo y guarda la clave.")
+                        val events = withContext(Dispatchers.IO) { activeClient.fetchEuropeanReferenceMarkets(leagueKey) }
+                        val bookmakerCount = events.map { it.bookmakerKey }.distinct().size
+                        val completeMarkets = events.count { it.outcomes.size == 3 }
+                        val eventCount = events.map { it.providerEventId }.distinct().size
+                        eventSummary = "Partidos: $eventCount · mercados bookmaker: ${events.size} · casas distintas: $bookmakerCount · mercados 1X2 completos: $completeMarkets"
+                        quota = "Créditos restantes tras consulta: ${activeClient.quotaRemaining() ?: "no informado"} · coste previsto: 1 crédito."
+                        status = if (bookmakerCount >= 2 && completeMarkets > 0)
+                            "Respuesta recibida. Hay varias casas para construir consenso; aún falta emparejamiento, frescura y validación del modelo."
+                        else "Cobertura insuficiente en esta respuesta: se necesitan al menos dos casas con mercado completo."
                     } catch (error: Exception) {
                         status = error.message ?: "Fallo consultando cuotas."
-                    } finally {
-                        busy = false
-                    }
+                    } finally { busy = false }
                 }
-            }) { Text("Consultar Pinnacle 1X2 · 1 crédito") }
+            }) { Text("Consultar cuotas EU · 1 crédito") }
             if (busy) CircularProgressIndicator()
             Text(quota, style = MaterialTheme.typography.bodySmall)
             if (eventSummary.isNotBlank()) Text(eventSummary, style = MaterialTheme.typography.bodySmall)

@@ -73,3 +73,8 @@ def test_model_identity_isolated_by_competition_code():
     assert prediction.competition_code == "PL"
     assert prediction.model_id == "poisson_venue_recency_challenger_v1:PL"
 
+
+
+def test_recency_model_rejects_invalid_competition_code():
+    with pytest.raises(ValueError, match="competition_code"):
+        predict_1x2_recency_weighted(history(), 1, 2, AS_OF, competition_code="../PL")

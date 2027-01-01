@@ -1,7 +1,7 @@
-# Pre-match Bwin vs Pinnacle market-edge collector
+# Pre-match Bwin vs multi-bookmaker reference market-edge collector
 
 ## Research question
-Test whether Bwin Spain pre-match football 1X2 prices deviate from a Pinnacle reference enough to produce net EV after the configured commission. The collector is read-only and has no betting, order-placement, browser-automation, or live-key code path.
+Test whether Bwin Spain pre-match football 1X2 prices deviate from a multi-bookmaker EU reference consensus enough to produce net EV after the configured commission. The collector is read-only and has no betting, order-placement, browser-automation, or live-key code path.
 
 ## Architecture
 - research/sportspilot_research/market_edge_collector.py: config, immutable evidence store, exact event matching, no-vig reference, EV, signal gates, CLV and event-cluster bootstrap.
@@ -10,14 +10,14 @@ Test whether Bwin Spain pre-match football 1X2 prices deviate from a Pinnacle re
 - SQLite WAL + FULL synchronous mode. Raw observations are insert-only; SQL triggers reject update/delete. A duplicate observation hash is ignored.
 
 ## Hard gates
-- Configure 3–5 soccer league keys in SPORTSPILOT_SOCCER_LEAGUES.
+- Configure 1–6 registered soccer league keys in SPORTSPILOT_SOCCER_LEAGUES; Android exposes PD, PL, BL1, SA, FL1 and DED.
 - Bwin raw response persistence is disabled unless SPORTSPILOT_BWIN_STORAGE_PERMISSION=true. This is intentionally separate from API authorization: Entain's public technical terms require partner approval and prohibit reproducing/copying API information without prior written permission. Obtain written permission specifically covering retention of raw and normalized observations before enabling.
-- The Odds API lists Pinnacle in the EU bookmaker catalogue, but free-plan availability for each sport is not guaranteed. Its Pinnacle listing is sourced from its public website and may incur a delay. Exact delay and persistent retention rights remain NO VERIFICADO; raw and parsed provider quotes are not persisted by default.
+- The Odds API returns EU-region bookmakers per selected league. Pinnacle may be present but is not assumed; the current Android scanner forms a per-bookmaker 1X2 consensus from the actual response. Free-plan availability varies by sport/bookmaker. Exact source delay semantics remain NO VERIFICADO; raw and parsed provider quotes are not persisted by default.
 - Bwin's documented sportsbook fixtures expose markets/options/prices and open/closed state. Exchange-style back/lay depth and traded/available volume are NO VERIFICADO; the collector stores these as null and will not emit a signal when required liquidity is unknown.
 - The Odds API bookmaker last_update is captured as provider timestamp; Bwin's documented fixture/price schema does not establish a reliable quote-publication timestamp. Missing provider timestamps fail the strict signal gate.
 - No signal unless both sources are fresh, timestamped, aligned, open, before kickoff, and Bwin available volume meets the configured minimum. A missing/unknown value is not imputed.
 - Event matching uses exact normalized competition/team identities and a kickoff tolerance. Anything else enters manual review; fuzzy matching never assigns a canonical event.
-- Reference probabilities use proportional no-vig from the unadjusted Pinnacle 1X2 prices. Commission is applied only in EV = p*(odds-1)*(1-c) - (1-p).
+- Android research scanner requires at least two fresh, complete bookmakers, removes margin per bookmaker with a power method, takes the median fair probability by outcome, and shows the best reference price separately. This consensus is from one aggregator vendor and is not two independent data vendors. Commission is applied only in EV = p*(odds-1)*(1-c) - (1-p).
 - CLV is computed after the event against the last valid reference observation received before kickoff. Closing data is never read by signal generation.
 - One signal per canonical event and selection, enforced by a unique database constraint.
 
@@ -26,7 +26,7 @@ Test whether Bwin Spain pre-match football 1X2 prices deviate from a Pinnacle re
 - SPORTSPILOT_BWIN_STORAGE_PERMISSION=true only after express written Entain approval for data retention
 - SPORTSPILOT_BWIN_ACCESS_ID, SPORTSPILOT_BWIN_ACCESS_ID_TOKEN
 - SPORTSPILOT_ODDS_API_KEY
-- SPORTSPILOT_SOCCER_LEAGUES (3–5 comma-separated The Odds API soccer keys)
+- SPORTSPILOT_SOCCER_LEAGUES (1–6 comma-separated The Odds API soccer keys)
 - SPORTSPILOT_BWIN_COMMISSION (default 0; must be set to the actual applicable rate)
 - SPORTSPILOT_MIN_LIQUIDITY (default 100; currency/units must be confirmed)
 - SPORTSPILOT_COLLECTOR_DB
@@ -81,3 +81,20 @@ The five runtime stages now share one canonical contract instead of operating as
 - No live API call, real provider mapping, real recommendation or profitability result has been verified. CI and provider access remain separate acceptance gates.
 
 The Python collector exposes a serializer matching the Rust FFI fields (source_id, event_id, market_key, selection_key, decimal odds, provider/receipt timestamps, availability and eligibility). This is a shared contract, not a second operational source of truth. Research observations are not silently promoted into Android runtime state.
+
+
+## Android six-league wiring (1 Jan 2027)
+
+The Android app now shares a six-league registry across football-data.org and The Odds API:
+- PD / soccer_spain_la_liga
+- PL / soccer_epl
+- BL1 / soccer_germany_bundesliga
+- SA / soccer_italy_serie_a
+- FL1 / soccer_france_ligue_one
+- DED / soccer_netherlands_eredivisie
+
+Settings can manually refresh standings and fixtures for all six competitions. Each competition costs two football-data.org calls and the UI spaces league batches by 15.5 seconds to respect the published free-tier 10 calls/minute limit. A complete run takes about 78 seconds, and partial 403/429 failures are retained in the status instead of being hidden.
+
+The opportunity scanner is league-selectable and fetches The Odds API EU-region h2h markets for the selected league in one request (one credit). It computes a median no-vig probability across at least two complete fresh bookmaker quotes (maximum age 120 seconds; maximum timestamp skew 30 seconds), and separately shows the best reference price. This is a market-disagreement diagnostic, not executable Bwin EV. The Odds API free allowance is 500 credits/month; the app's local 50-credit reserve is unchanged. No background odds polling is enabled.
+
+The free-tier The Odds API feed's delay and rights for each underlying bookmaker must be verified before any source can be promoted to a live reference. Multiple bookmakers returned by one aggregator are not independent data vendors. Bwin execution quotes still require authorized Entain access, reliable provider timestamps and a verified executable price. No LIVE recommendation is enabled by this research scanner.

@@ -119,18 +119,12 @@ jobs:
             android/app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 7
-      - name: Publish installable debug APK
-        if: success() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: sportspilot-android-debug-v${{ github.run_number }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
       - name: Run Room migration and concurrency instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          SPORTSPILOT_KEYSTORE_PASSWORD: ${{ secrets.SPORTSPILOT_KEYSTORE_PASSWORD }}
+          SPORTSPILOT_KEY_ALIAS: sportspilot
         with:
           api-level: 34
           arch: x86_64
@@ -139,6 +133,14 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: false
           script: gradle --no-daemon --no-parallel --max-workers=2 connectedDebugAndroidTest
+      - name: Publish installable debug APK
+        if: success() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-debug-v${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Capture Android diagnostics on failure
         if: failure()
         run: timeout 30s adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true

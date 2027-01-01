@@ -29,7 +29,6 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 import java.io.File
-import java.nio.ByteBuffer
 import java.util.regex.Pattern
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text

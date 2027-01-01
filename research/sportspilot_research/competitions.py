@@ -18,15 +18,19 @@ class Competition:
     scores_delayed: bool = True
     odds_available: bool = False
     historical_depth_free: bool = False
+    odds_sport_key: str | None = None
+    odds_region: str = "eu"
+    odds_market: str = "h2h"
+    odds_historical_free: bool = False
 
 
 FREE_COMPETITIONS: tuple[Competition, ...] = (
-    Competition("PD", "LaLiga", "Spain", 1),
-    Competition("PL", "Premier League", "England", 2),
-    Competition("BL1", "Bundesliga", "Germany", 3),
-    Competition("SA", "Serie A", "Italy", 4),
-    Competition("FL1", "Ligue 1", "France", 5),
-    Competition("DED", "Eredivisie", "Netherlands", 6),
+    Competition("PD", "LaLiga", "Spain", 1, odds_sport_key="soccer_spain_la_liga"),
+    Competition("PL", "Premier League", "England", 2, odds_sport_key="soccer_epl"),
+    Competition("BL1", "Bundesliga", "Germany", 3, odds_sport_key="soccer_germany_bundesliga"),
+    Competition("SA", "Serie A", "Italy", 4, odds_sport_key="soccer_italy_serie_a"),
+    Competition("FL1", "Ligue 1", "France", 5, odds_sport_key="soccer_france_ligue_one"),
+    Competition("DED", "Eredivisie", "Netherlands", 6, odds_sport_key="soccer_netherlands_eredivisie"),
     Competition("PPL", "Primeira Liga", "Portugal", 7),
     Competition("ELC", "Championship", "England", 8),
     Competition("BSA", "Brasileirão Série A", "Brazil", 9),

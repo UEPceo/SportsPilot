@@ -181,7 +181,7 @@ mod tests {
         Spin { pocket:p, fire_numbers:vec![], timestamp_ms:0, source:"test".into(), confidence:1.0, confirmed:true }
     }
     #[test] fn fair_reference_and_payout_are_explicit() {
-        let a = analyze(&[spin(0); 0]).unwrap();
+        let a = analyze(&[]).unwrap();
         assert_eq!(a.spins,0);
         assert!((a.theoretical_probability-1.0/37.0).abs()<1e-12);
         assert!((a.base_straight_up_net_ev+7.0/37.0).abs()<1e-12);

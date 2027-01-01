@@ -74,6 +74,7 @@ def main() -> int:
         minimum_holdout_sample=args.minimum_holdout,
         holdout_fraction=args.holdout_fraction,
         bootstrap_iterations=args.bootstrap_iterations,
+        competition_code="PD",
     )
     payload = comparison_to_dict(report)
     payload["input_file"] = str(args.input)

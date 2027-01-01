@@ -31,6 +31,14 @@ class MegaFireCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var overlay: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            handler.post {
+                projection = null
+                stopCapture()
+            }
+        }
+    }
     private val refresh = object : Runnable {
         override fun run() {
             val store = MegaFireStore(this@MegaFireCaptureService)
@@ -61,6 +69,7 @@ class MegaFireCaptureService : Service() {
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
+            projection?.registerCallback(projectionCallback, handler)
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
@@ -105,7 +114,9 @@ class MegaFireCaptureService : Service() {
         try { virtualDisplay?.release() } catch (_: Exception) {}; virtualDisplay = null
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.reset(); recorder?.release() } catch (_: Exception) {}; recorder = null
-        try { projection?.stop() } catch (_: Exception) {}; projection = null
+        val activeProjection = projection
+        projection = null
+        try { activeProjection?.stop() } catch (_: Exception) {}
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
     private fun buildNotification(): Notification {

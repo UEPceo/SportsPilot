@@ -136,3 +136,12 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Initial candidates for adapter verification: `PD` (LaLiga), `PL` (Premier League), `BL1` (Bundesliga), `SA` (Serie A), `FL1` (Ligue 1), `DED` (Eredivisie). Code support does not assert free-tier entitlement or current API coverage; each competition must pass an authenticated read-only availability check before it is enabled in the app.
 - No cross-league training, parameter pooling, or recommendation activation is authorized by this change. Calibration and chronological holdout remain separate by competition and market.
 - Tests added for competition routing and malformed code rejection. Full CI is pending; no live provider coverage or multi-league APK integration is claimed.
+
+
+## Competition-isolated data and evaluation (2027-01-01)
+- Added a static registry for the 12 competitions listed on football-data.org Free Tier. The five other major European leagues and Eredivisie are included; provider pages state 10 requests/minute and delayed scores/schedules. This is a declared plan list, not proof of token authorization or current season coverage.
+- `MatchResult` now carries `competition_code` provenance (backwards-compatible default `PD`). The API client stamps every fetched match with its configured code; OpenFootball LaLiga archive stamps `PD`; JSONL loader preserves the code.
+- Baseline/challenger evaluation now filters both targets and training history by exact competition code and emits competition-specific model IDs. The retrospective evaluator also accepts an explicit competition code.
+- No pooled cross-league history, model weights, calibration bins or learner cohorts. The new regression test duplicates the same synthetic season under `PD` and `PL` and verifies independent evaluation routing.
+- Free tier has no odds endpoint entitlement on the published plan; current season-only historical depth and delayed feeds are insufficient for a historical market-edge claim. Odds must come from a separately authorized free source and be timestamped.
+- Multi-league provider wiring and registry are research/data-layer only; Android UI, production recommendations and APK are not yet connected. Full CI is pending.

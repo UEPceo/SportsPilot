@@ -212,15 +212,16 @@ class MegaFireCaptureService : Service() {
         if (encodeFrame) {
             try {
                 val codec = encoder
-                if (codec == null) { image.close(); return }
-                val frame = yuv420ToNv12(image)
-                val inputIndex = codec.dequeueInputBuffer(0)
-                if (inputIndex >= 0) {
-                    val input = codec.getInputBuffer(inputIndex) ?: throw IllegalStateException("encoder_input_buffer_missing")
-                    input.clear()
-                    input.put(frame)
-                    codec.queueInputBuffer(inputIndex, 0, frame.size, image.timestamp / 1000L, 0)
-                    drainEncoder(false)
+                if (codec != null) {
+                    val frame = yuv420ToNv12(image)
+                    val inputIndex = codec.dequeueInputBuffer(0)
+                    if (inputIndex >= 0) {
+                        val input = codec.getInputBuffer(inputIndex) ?: throw IllegalStateException("encoder_input_buffer_missing")
+                        input.clear()
+                        input.put(frame)
+                        codec.queueInputBuffer(inputIndex, 0, frame.size, image.timestamp / 1000L, 0)
+                        drainEncoder(false)
+                    }
                 }
             } catch (_: Exception) {
                 latestOcrLabel = "Error de codificación de vídeo"

@@ -2,7 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from sportspilot_research.challenger_evaluation import compare_poisson_challengers
+from sportspilot_research.challenger_evaluation import (
+    compare_poisson_challengers,
+    compare_poisson_challengers_retrospective,
+)
 from sportspilot_research.football_data import MatchResult
 
 
@@ -83,3 +86,29 @@ def test_challenger_comparison_excludes_results_without_availability_time():
         rows, minimum_holdout_sample=50, bootstrap_iterations=200
     )
     assert report.excluded_missing_availability >= 1
+
+
+
+def test_retrospective_comparison_labels_assumed_embargo_and_never_claims_point_in_time():
+    report = compare_poisson_challengers_retrospective(
+        season_matches(),
+        availability_embargo_hours=48,
+        minimum_holdout_sample=50,
+        holdout_fraction=0.3,
+        bootstrap_iterations=300,
+        seed=11,
+    )
+    assert report.availability_embargo_hours == 48
+    assert report.availability_policy == "assumed_result_available_at_match_kickoff_plus_embargo"
+    assert report.comparison.holdout_sample_size >= 50
+    assert report.comparison.validation_status == (
+        "retrospective_embargo_proxy_probability_diagnostic_not_point_in_time"
+    )
+    assert "not strict point-in-time" in report.caveat
+
+
+def test_retrospective_comparison_rejects_unreasonably_short_embargo():
+    with pytest.raises(ValueError, match="at least 24 hours"):
+        compare_poisson_challengers_retrospective(
+            season_matches(), availability_embargo_hours=12, bootstrap_iterations=200
+        )

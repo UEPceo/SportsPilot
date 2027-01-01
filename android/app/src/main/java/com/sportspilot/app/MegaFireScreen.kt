@@ -48,6 +48,7 @@ fun MegaFireScreen() {
     var ocrTimestamp by remember { mutableStateOf(0L) }
     var ocrSource by remember { mutableStateOf("") }
     var ocrFireNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var ocrFireText by remember { mutableStateOf("") }
     var lastConfirmedOcrTimestamp by remember { mutableStateOf(context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getLong("confirmed_timestamp", 0L)) }
     val manualPrefs = remember { context.getSharedPreferences("mega_fire_manual_session", Context.MODE_PRIVATE) }
     var manualSessionId by remember {
@@ -80,6 +81,7 @@ fun MegaFireScreen() {
                 ocrConfidence = prefs.getFloat(MegaFireCaptureService.KEY_CONFIDENCE, 0f)
                 ocrSource = prefs.getString(MegaFireCaptureService.KEY_SOURCE_TEXT, "").orEmpty()
                 ocrFireNumbers = prefs.getString(MegaFireCaptureService.KEY_FIRE_NUMBERS, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..36 }.distinct()
+                ocrFireText = ocrFireNumbers.joinToString(", ")
             }
             delay(1000)
         }
@@ -117,16 +119,27 @@ fun MegaFireScreen() {
                 Text(status)
                 ocrNumber?.let { detected ->
                     Text("OCR detectado: $detected · ${(ocrConfidence * 100).toInt()}% · $ocrSource")
-                    Text("Números Fire OCR: " + if (ocrFireNumbers.isEmpty()) "no detectados · se guardan como desconocidos" else ocrFireNumbers.joinToString(", "))
-                    Text("Confirma el número ganador. Los datos Fire solo se analizan si se han detectado; un OCR vacío no se interpreta como cero números Fire.")
+                    OutlinedTextField(
+                        value = ocrFireText,
+                        onValueChange = { ocrFireText = it.filter { ch -> ch.isDigit() || ch == ',' || ch == ' ' }.take(100) },
+                        label = { Text("Fire detectados (puedes corregirlos; vacío = desconocido)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Revisa los números Fire antes de confirmar. Un campo vacío se conserva como dato desconocido, no como ausencia de Fire.")
                     Button(
                         enabled = ocrTimestamp > lastConfirmedOcrTimestamp,
                         onClick = {
                             try {
+                                val confirmedFireNumbers = ocrFireText.split(',', ' ')
+                                    .filter { it.isNotBlank() }.map { it.toIntOrNull() ?: -1 }.distinct()
+                                if (confirmedFireNumbers.any { it !in 0..36 }) {
+                                    status = "Número Fire inválido: usa valores de 0 a 36."
+                                    return@Button
+                                }
                                 val sessionId = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getString(MegaFireCaptureService.KEY_SESSION_ID, "unknown") ?: "unknown"
                                 val inserted = store.insert(MegaFireSpin(
-                                    detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(),
-                                    true, "ocr_confirmed", sessionId, ocrFireNumbers.isNotEmpty()
+                                    detected, confirmedFireNumbers, ocrTimestamp, ocrConfidence.toDouble(),
+                                    true, "ocr_confirmed", sessionId, confirmedFireNumbers.isNotEmpty()
                                 ))
                                 lastConfirmedOcrTimestamp = ocrTimestamp
                                 context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit().putLong("confirmed_timestamp", ocrTimestamp).apply()

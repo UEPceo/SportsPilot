@@ -119,3 +119,11 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Match-event notifications now resolve the persisted Bwin fixture JSON by the same normalized event identity and include the provider fixture name when present; missing names fall back to a neutral label.
 - No Room schema migration is required: the DAO adds a read-only lookup over the existing fixtures table.
 - Score/phase transition classification remains fail-closed and duplicate state observations do not emit alerts.
+
+
+## Explicitly embargoed LaLiga retrospective diagnostic (2027-01-01)
+- Added a separate retrospective evaluator for the CC0 OpenFootball archive. It assigns an explicitly assumed result-availability time of match kickoff + a configurable embargo (default 48 hours) before constructing each historical information set.
+- The assumed timestamp is a sensitivity/robustness proxy only. OpenFootball does not supply result-publication timestamps; the report labels itself `retrospective_embargo_proxy_probability_diagnostic_not_point_in_time` and cannot satisfy strict point-in-time validation or model-approval gates.
+- Added a JSONL archive loader and `sportspilot-retrospective-report` CLI. CI now downloads completed LaLiga seasons 2012-13 through 2025-26, builds the archive, runs the paired 1X2 Poisson diagnostic with a 48-hour embargo and 30% chronological holdout, and publishes the JSON report as an artifact.
+- Reported metrics remain probability-only (Brier, log loss, accuracy, top-label ECE and paired bootstrap intervals). No historical odds are present, so no market edge, CLV, ROI or profitability is inferred.
+- The CLI and CI run are newly added and remain unverified until the new workflow completes. The challenger remains research-only; no Android recommendation path or model registry approval is changed.

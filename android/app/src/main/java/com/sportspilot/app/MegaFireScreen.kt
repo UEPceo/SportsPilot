@@ -43,6 +43,7 @@ fun MegaFireScreen() {
     var ocrConfidence by remember { mutableStateOf(0f) }
     var ocrTimestamp by remember { mutableStateOf(0L) }
     var ocrSource by remember { mutableStateOf("") }
+    var ocrFireNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
     var lastConfirmedOcrTimestamp by remember { mutableStateOf(context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getLong("confirmed_timestamp", 0L)) }
 
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -67,6 +68,7 @@ fun MegaFireScreen() {
                 ocrNumber = prefs.getInt(MegaFireCaptureService.KEY_NUMBER, -1).takeIf { it in 0..36 }
                 ocrConfidence = prefs.getFloat(MegaFireCaptureService.KEY_CONFIDENCE, 0f)
                 ocrSource = prefs.getString(MegaFireCaptureService.KEY_SOURCE_TEXT, "").orEmpty()
+                ocrFireNumbers = prefs.getString(MegaFireCaptureService.KEY_FIRE_NUMBERS, "").orEmpty().split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..36 }.distinct()
             }
             delay(1000)
         }
@@ -103,12 +105,13 @@ fun MegaFireScreen() {
                 Text(status)
                 ocrNumber?.let { detected ->
                     Text("OCR detectado: $detected · ${(ocrConfidence * 100).toInt()}% · $ocrSource")
+                    Text("Números Fire OCR: " + if (ocrFireNumbers.isEmpty()) "no detectados" else ocrFireNumbers.joinToString(", "))
                     Text("No se añade al histórico hasta que confirmes que es el último resultado real.")
                     Button(
                         enabled = ocrTimestamp > lastConfirmedOcrTimestamp,
                         onClick = {
                             try {
-                                store.insert(MegaFireSpin(detected, emptyList(), ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed"))
+                                store.insert(MegaFireSpin(detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed"))
                                 lastConfirmedOcrTimestamp = ocrTimestamp
                                 context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit().putLong("confirmed_timestamp", ocrTimestamp).apply()
                                 spinCount = store.count()

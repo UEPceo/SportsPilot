@@ -71,7 +71,7 @@ private fun SportsPilotApp() {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    listOf("Inicio" to "⌂", "Oportunidades" to "◎", "Mis apuestas" to "▤", "Riesgo" to "◇", "Lab" to "⌘").forEach { item ->
+                    listOf("Inicio" to "⌂", "Oportunidades" to "◎", "Mis apuestas" to "▤", "Riesgo" to "◇", "Lab" to "⌘", "Mega Fire" to "◉").forEach { item ->
                         val selected = page == item.first
                         Column(
                             modifier = Modifier.weight(1f).clickable { page = item.first }.padding(vertical = 5.dp),
@@ -105,6 +105,7 @@ private fun SportsPilotApp() {
                     "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard(); TrackedBetHistoryCard() }
                     "Riesgo" -> { PageHeading("Bankroll & Risk", "Saldo completo y exposición abierta."); BankrollCard() }
                     "Lab" -> SportsPilotLab()
+                    "Mega Fire" -> MegaFireScreen()
                     "Ajustes" -> { PageHeading("Conexiones", "Fuentes y credenciales seguras."); BwinConnectionCard(); OddsApiConnectionCard(); FootballDataConnectionCard() }
                 }
                 Text("SPORTSPILOT · LIVE MANUAL · SIN APUESTAS AUTOMÁTICAS", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)

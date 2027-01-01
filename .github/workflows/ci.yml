@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, "foundation/**", "feature/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
 concurrency:
   group: sportspilot-${{ github.ref }}
   cancel-in-progress: true
@@ -72,30 +72,43 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
       - run: cargo install cargo-ndk --locked
-      - name: Restore stable development signing key
-        id: signing-key
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: sportspilot-debug-signing-key-v1
-      - name: Record signing-key availability
+      - name: Restore persistent Android signing key
+        env:
+          SPORTSPILOT_KEYSTORE_BASE64: ${{ secrets.SPORTSPILOT_KEYSTORE_BASE64 }}
+          SPORTSPILOT_KEYSTORE_PASSWORD: ${{ secrets.SPORTSPILOT_KEYSTORE_PASSWORD }}
         run: |
-          if [ "${{ steps.signing-key.outputs.cache-hit }}" = "true" ]; then
-            echo "Established CI signing key restored; APK publication may proceed after verification."
-          else
-            echo "::warning::Established CI signing key is unavailable. Android tests will run, but no APK will be published."
-            echo "APK publication withheld: signing key cache miss." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          set -euo pipefail
+          test -n "$SPORTSPILOT_KEYSTORE_BASE64" || { echo "::error::Missing SPORTSPILOT_KEYSTORE_BASE64 repository secret"; exit 1; }
+          test -n "$SPORTSPILOT_KEYSTORE_PASSWORD" || { echo "::error::Missing SPORTSPILOT_KEYSTORE_PASSWORD repository secret"; exit 1; }
+          KEYSTORE="$RUNNER_TEMP/sportspilot-release.jks"
+          printf '%s' "$SPORTSPILOT_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          echo "SPORTSPILOT_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "SPORTSPILOT_KEY_ALIAS=sportspilot" >> "$GITHUB_ENV"
+          keytool -list -keystore "$KEYSTORE" -storepass "$SPORTSPILOT_KEYSTORE_PASSWORD" -alias sportspilot >/dev/null
       - name: Run Android unit tests and assemble APK
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          SPORTSPILOT_KEYSTORE_PASSWORD: ${{ secrets.SPORTSPILOT_KEYSTORE_PASSWORD }}
+          SPORTSPILOT_KEY_ALIAS: sportspilot
         run: gradle --no-daemon --no-parallel --max-workers=2 testDebugUnitTest assembleDebug
       - name: Verify APK signature and version
+        env:
+          EXPECTED_CERT_SHA256: "35528EC86768F104AC84A9C0E560A755029E40BCB84040DD7E60BE80F687D344"
         run: |
+          set -euo pipefail
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-          echo "CI versionCode: $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+          OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)"
+          printf '%s\n' "$OUTPUT"
+          ACTUAL_CERT_SHA256="$(printf '%s\n' "$OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test -n "$ACTUAL_CERT_SHA256"
+          test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256" || { echo "::error::APK certificate fingerprint mismatch"; exit 1; }
+          VERSION_CODE="$(apkanalyzer manifest version-code "$APK")"
+          test "$VERSION_CODE" = "$GITHUB_RUN_NUMBER" || { echo "::error::APK versionCode does not match workflow run number"; exit 1; }
+          echo "Verified stable certificate SHA-256: $ACTUAL_CERT_SHA256" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified versionCode: $VERSION_CODE" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish Android unit-test reports
         if: always() && hashFiles('android/app/build/test-results/testDebugUnitTest/**/*.xml') != ''
         uses: actions/upload-artifact@v4
@@ -106,18 +119,12 @@ jobs:
             android/app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 7
-      - name: Publish installable debug APK
-        if: success() && steps.signing-key.outputs.cache-hit == 'true' && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: sportspilot-android-debug-v${{ github.run_number }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
       - name: Run Room migration and concurrency instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          SPORTSPILOT_KEYSTORE_PASSWORD: ${{ secrets.SPORTSPILOT_KEYSTORE_PASSWORD }}
+          SPORTSPILOT_KEY_ALIAS: sportspilot
         with:
           api-level: 34
           arch: x86_64
@@ -126,6 +133,14 @@ jobs:
           emulator-boot-timeout: 900
           disable-animations: false
           script: gradle --no-daemon --no-parallel --max-workers=2 connectedDebugAndroidTest
+      - name: Publish installable debug APK
+        if: success() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-debug-v${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Capture Android diagnostics on failure
         if: failure()
         run: timeout 30s adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true

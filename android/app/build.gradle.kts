@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
 }
+val ciKeystorePath = providers.environmentVariable("SPORTSPILOT_KEYSTORE_PATH").orNull
+val ciKeystorePassword = providers.environmentVariable("SPORTSPILOT_KEYSTORE_PASSWORD").orNull
+val ciKeyAlias = providers.environmentVariable("SPORTSPILOT_KEY_ALIAS").orNull
 android {
     namespace = "com.sportspilot.app"
     compileSdk = 35
@@ -11,8 +14,7 @@ android {
         applicationId = "com.sportspilot.app"
         minSdk = 26
         targetSdk = 35
-        // CI artifacts must always be installable over the previous CI build.
-        // Local builds can override with -PversionCode=<monotonic integer>.
+        // Repository-wide Actions run_number is monotonic across workflow runs.
         versionCode = providers.gradleProperty("versionCode")
             .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
             .orElse("2")
@@ -20,6 +22,27 @@ android {
             .toInt()
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    if (ciKeystorePath != null) {
+        require(!ciKeystorePassword.isNullOrBlank()) {
+            "SPORTSPILOT_KEYSTORE_PASSWORD is required when SPORTSPILOT_KEYSTORE_PATH is set"
+        }
+        require(!ciKeyAlias.isNullOrBlank()) {
+            "SPORTSPILOT_KEY_ALIAS is required when SPORTSPILOT_KEYSTORE_PATH is set"
+        }
+        signingConfigs {
+            create("ciStable") {
+                storeFile = file(ciKeystorePath)
+                storePassword = ciKeystorePassword
+                keyAlias = ciKeyAlias
+                keyPassword = ciKeystorePassword
+            }
+        }
+        buildTypes {
+            getByName("debug") {
+                signingConfig = signingConfigs.getByName("ciStable")
+            }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -53,6 +76,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    // On-device OCR; no screenshots or roulette data are uploaded.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")

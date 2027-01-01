@@ -13,6 +13,7 @@ pub mod portfolio;
 pub mod probability;
 pub mod reconciliation;
 pub mod risk;
+pub mod roulette;
 pub mod strategy;
 pub mod value;
 #[derive(Debug, Clone, PartialEq, Eq)]

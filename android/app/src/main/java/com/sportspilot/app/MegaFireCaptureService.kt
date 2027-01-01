@@ -49,6 +49,7 @@ class MegaFireCaptureService : Service() {
     private var lastVideoFrameAt = 0L
     private var lastDetectedNumber = -1
     private var lastDetectionSavedAt = 0L
+    private var lastHistorySignature = ""
     private var latestOcrLabel = "Esperando resultado reconocido"
     private var overlay: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -173,19 +174,23 @@ class MegaFireCaptureService : Service() {
             try {
                 recognizer.process(InputImage.fromMediaImage(image, 0))
                     .addOnSuccessListener { result ->
-                        val candidate = findResultCandidate(result)
+                        val history = findHistoryNumbers(result, image.width, image.height)
+                        val candidate = history.firstOrNull()
                         if (candidate != null) {
                             val (number, confidence, label) = candidate
-                            val fireNumbers = findFireNumbers(result)
+                            val fireNumbers = findFireNumbers(result, image.width, image.height)
+                            val signature = history.take(12).joinToString(",") { it.first.toString() }
                             val timestamp = System.currentTimeMillis()
-                            latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · pendiente de confirmar"
-                            if (number != lastDetectedNumber || timestamp - lastDetectionSavedAt > 15_000L) {
+                            latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · historial Bwin"
+                            if (signature != lastHistorySignature && signature.isNotBlank()) {
+                                lastHistorySignature = signature
                                 lastDetectedNumber = number
                                 lastDetectionSavedAt = timestamp
                                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                     .putInt(KEY_NUMBER, number).putFloat(KEY_CONFIDENCE, confidence)
                                     .putLong(KEY_TIMESTAMP, timestamp).putString(KEY_SOURCE_TEXT, label.take(120))
-                                    .putString(KEY_FIRE_NUMBERS, fireNumbers.joinToString(",")).apply()
+                                    .putString(KEY_FIRE_NUMBERS, fireNumbers.joinToString(","))
+                                    .putString(KEY_HISTORY, signature).apply()
                             }
                         }
                     }
@@ -263,44 +268,40 @@ class MegaFireCaptureService : Service() {
         }
     }
 
-    private fun findResultCandidate(text: Text): Triple<Int, Float, String>? {
-        val keyword = Regex("(?i)(últim[oa]|resultado|número ganador|ganador|last\\s+number|winning\\s+number|last\\s+result)")
-        val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
-        for (block in text.textBlocks) {
-            val lines = block.lines
-            for (index in lines.indices) {
-                val labelLine = lines[index]
-                if (!keyword.containsMatchIn(labelLine.text)) continue
-                val possibleLines = listOfNotNull(labelLine, lines.getOrNull(index + 1))
-                for (candidateLine in possibleLines) {
-                    val matcher = numberPattern.matcher(candidateLine.text)
-                    val values = mutableListOf<Int>()
-                    while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(values::add)
-                    val distinct = values.distinct()
-                    if (distinct.size == 1) {
-                        val confidence = candidateLine.confidence.coerceIn(0f, 1f)
-                        return Triple(distinct.first(), if (confidence > 0f) confidence else 0.5f, candidateLine.text.trim())
-                    }
-                }
-            }
+    /** Bwin's bottom history strip is newest-to-oldest from left to right. */
+    private fun findHistoryNumbers(text: Text, width: Int, height: Int): List<Triple<Int, Float, String>> {
+        val top = height * 0.805f
+        val bottom = height * 0.875f
+        val left = width * 0.015f
+        val right = width * 0.70f
+        val candidates = mutableListOf<Pair<Int, Triple<Int, Float, String>>>()
+        for (block in text.textBlocks) for (line in block.lines) for (element in line.elements) {
+            val box = element.boundingBox ?: continue
+            if (box.exactCenterY() !in top..bottom || box.exactCenterX() !in left..right) continue
+            val token = element.text.trim()
+            if (!token.matches(Regex("^(?:[0-9]|[1-2][0-9]|3[0-6])$"))) continue
+            val number = token.toIntOrNull() ?: continue
+            val confidence = element.confidence.coerceIn(0f, 1f).takeIf { it > 0f } ?: 0.5f
+            candidates.add(box.left to Triple(number, confidence, token))
         }
-        return null
+        return candidates.sortedBy { it.first }.map { it.second }.distinctBy { it.first }.take(12)
     }
 
-    private fun findFireNumbers(text: Text): List<Int> {
-        val keyword = Regex("(?i)(números?\\s*fire|fire\\s*numbers|fire\\s*:)")
-        val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
-        val found = linkedSetOf<Int>()
-        for (block in text.textBlocks) {
-            val lines = block.lines
-            for (index in lines.indices) {
-                if (!keyword.containsMatchIn(lines[index].text)) continue
-                val source = lines[index].text + " " + (lines.getOrNull(index + 1)?.text ?: "")
-                val matcher = numberPattern.matcher(source)
-                while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(found::add)
-            }
+    /** Large glyphs in the upper video panel are the Fire reveal; static grid cells are smaller. */
+    private fun findFireNumbers(text: Text, width: Int, height: Int): List<Int> {
+        val found = mutableListOf<Pair<Int, Int>>()
+        for (block in text.textBlocks) for (line in block.lines) for (element in line.elements) {
+            val box = element.boundingBox ?: continue
+            val x = box.exactCenterX() / width.toFloat()
+            val y = box.exactCenterY() / height.toFloat()
+            val glyphHeight = box.height().toFloat() / height.toFloat()
+            if (x !in 0.27f..0.73f || y !in 0.18f..0.43f || glyphHeight < 0.025f) continue
+            val token = element.text.trim()
+            if (!token.matches(Regex("^(?:[0-9]|[1-2][0-9]|3[0-6])$"))) continue
+            val number = token.toIntOrNull() ?: continue
+            found.add(box.left to number)
         }
-        return found.toList()
+        return found.sortedBy { it.first }.map { it.second }.distinct().take(5)
     }
 
     private fun showOverlay() {
@@ -373,5 +374,6 @@ class MegaFireCaptureService : Service() {
         const val KEY_TIMESTAMP = "timestamp"
         const val KEY_SOURCE_TEXT = "source_text"
         const val KEY_FIRE_NUMBERS = "fire_numbers"
+        const val KEY_HISTORY = "history"
     }
 }

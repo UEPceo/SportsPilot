@@ -39,7 +39,8 @@ def test_recency_weighted_poisson_is_normalized_and_exposes_effective_sample_siz
     assert prediction.away_venue_matches == 3
     assert 0.0 < prediction.home_effective_sample_size <= 2.0
     assert 0.0 < prediction.away_effective_sample_size <= 3.0
-    assert prediction.model_id == "poisson_venue_recency_challenger_v1"
+    assert prediction.model_id == "poisson_venue_recency_challenger_v1:PD"
+    assert prediction.competition_code == "PD"
 
 
 def test_recency_weights_are_sensitive_to_half_life():
@@ -65,3 +66,10 @@ def test_recency_model_rejects_missing_venue_history_and_invalid_parameters():
         predict_1x2_recency_weighted(history(), 1, 2, AS_OF, half_life_days=0.0)
     with pytest.raises(ValueError, match="timezone-aware"):
         predict_1x2_recency_weighted(history(), 1, 2, datetime(2026, 12, 31, 12))
+
+
+def test_model_identity_isolated_by_competition_code():
+    prediction = predict_1x2_recency_weighted(history(), 1, 2, AS_OF, competition_code="PL")
+    assert prediction.competition_code == "PL"
+    assert prediction.model_id == "poisson_venue_recency_challenger_v1:PL"
+

@@ -71,7 +71,11 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
     }
     @Synchronized fun topNumbers(limit: Int = 3): List<Pair<Int, Int>> {
         val counts = IntArray(37)
-        readableDatabase.rawQuery("SELECT pocket,COUNT(*) FROM spins WHERE confirmed=1 GROUP BY pocket", null).use { c ->
+        val sessionId = latestSessionId() ?: return emptyList()
+        readableDatabase.rawQuery(
+            "SELECT pocket,COUNT(*) FROM spins WHERE confirmed=1 AND session_id=? GROUP BY pocket",
+            arrayOf(sessionId)
+        ).use { c ->
             while (c.moveToNext()) counts[c.getInt(0)] = c.getInt(1)
         }
         return counts.indices.map { it to counts[it] }.sortedWith(compareByDescending<Pair<Int,Int>> { it.second }.thenBy { it.first }).take(limit)

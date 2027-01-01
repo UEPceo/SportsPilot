@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, "foundation/**"]
+    branches: [main, "foundation/**", "feature/**"]
   pull_request:
     branches: [main]
 concurrency:
@@ -31,8 +31,31 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check research
       - run: pytest -q
+      - name: Build historical LaLiga archive
+        run: |
+          python -m sportspilot_research.openfootball_archive \
+            --from-season 2012-13 \
+            --to-season 2025-26 \
+            --output "$RUNNER_TEMP/la_liga_openfootball.jsonl"
+      - name: Run embargoed retrospective Poisson diagnostic
+        run: |
+          sportspilot-retrospective-report \
+            --input "$RUNNER_TEMP/la_liga_openfootball.jsonl" \
+            --output "$RUNNER_TEMP/la_liga_retrospective_report.json" \
+            --embargo-hours 48 \
+            --minimum-holdout 100 \
+            --holdout-fraction 0.3 \
+            --bootstrap-iterations 2000
+      - name: Publish retrospective diagnostic
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-la-liga-retrospective-v${{ github.run_number }}
+          path: ${{ runner.temp }}/la_liga_retrospective_report.json
+          if-no-files-found: error
+          retention-days: 30
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -49,4 +72,67 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
       - run: cargo install cargo-ndk --locked
-      - run: gradle testDebugUnitTest assembleDebug
+      - name: Restore stable development signing key
+        id: signing-key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: sportspilot-debug-signing-key-v1
+      - name: Record signing-key availability
+        run: |
+          if [ "${{ steps.signing-key.outputs.cache-hit }}" = "true" ]; then
+            echo "Established CI signing key restored; APK publication may proceed after verification."
+          else
+            echo "::warning::Established CI signing key is unavailable. Android tests will run, but no APK will be published."
+            echo "APK publication withheld: signing key cache miss." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Run Android unit tests and assemble APK
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: gradle --no-daemon --no-parallel --max-workers=2 testDebugUnitTest assembleDebug
+      - name: Verify APK signature and version
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "CI versionCode: $GITHUB_RUN_NUMBER" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish Android unit-test reports
+        if: always() && hashFiles('android/app/build/test-results/testDebugUnitTest/**/*.xml') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-unit-test-reports-v${{ github.run_number }}
+          path: |
+            android/app/build/test-results/testDebugUnitTest/**/*.xml
+            android/app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Publish installable debug APK
+        if: success() && steps.signing-key.outputs.cache-hit == 'true' && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-debug-v${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Run Room migration and concurrency instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -memory 3072 -cores 2
+          emulator-boot-timeout: 900
+          disable-animations: false
+          script: gradle --no-daemon --no-parallel --max-workers=2 connectedDebugAndroidTest
+      - name: Capture Android diagnostics on failure
+        if: failure()
+        run: timeout 30s adb logcat -d -t 3000 > android-instrumentation-logcat.txt || true
+      - name: Publish Android diagnostics
+        if: failure() && hashFiles('android-instrumentation-logcat.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-android-diagnostics-v${{ github.run_number }}
+          path: android-instrumentation-logcat.txt
+          retention-days: 7

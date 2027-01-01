@@ -64,6 +64,7 @@ class BwinPage:
     count: int
     response_type: str
     next_url: str | None
+    raw_response: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -165,7 +166,7 @@ class BwinSportsApi:
         language: str,
         url: str,
         minimum_interval: float,
-    ) -> Mapping[str, Any]:
+    ) -> tuple[Mapping[str, Any], bytes]:
         self._ensure_authorized()
         rate_sport_id = "" if endpoint in ("sports", "competitions") else sport_id
         key = (endpoint, rate_sport_id, language)
@@ -194,7 +195,7 @@ class BwinSportsApi:
             raise BwinApiError("Bwin API returned invalid JSON") from None
         if not isinstance(payload, Mapping):
             raise BwinApiError("Bwin API returned an unexpected response shape")
-        return payload
+        return payload, body
 
     def _page(
         self,
@@ -211,7 +212,7 @@ class BwinSportsApi:
             if next_url is None
             else self._validate_next(next_url, path)
         )
-        payload = self._request(endpoint, sport_id, language, url, minimum_interval)
+        payload, raw_response = self._request(endpoint, sport_id, language, url, minimum_interval)
         items = payload.get("items", [])
         if not isinstance(items, list) or any(not isinstance(item, Mapping) for item in items):
             raise BwinApiError("Bwin API returned malformed items")
@@ -227,7 +228,7 @@ class BwinSportsApi:
             if isinstance(raw_next, str) and raw_next
             else None
         )
-        return BwinPage(tuple(items), count, response_type, resolved_next)
+        return BwinPage(tuple(items), count, response_type, resolved_next, raw_response)
 
     def _validate_next(self, next_url: str, expected_path: str) -> str:
         resolved = urljoin(self._config.base_url.rstrip("/") + "/", next_url)

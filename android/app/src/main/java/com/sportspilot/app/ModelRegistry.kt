@@ -1,5 +1,6 @@
 package com.sportspilot.app
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -35,7 +36,8 @@ data class ModelRegistryRecord(
     val validationReportJson: String,
     val registeredAtMs: Long,
     val approvedAtMs: Long?,
-    val revokedAtMs: Long?
+    val revokedAtMs: Long?,
+    @ColumnInfo(defaultValue = "'pre_match'") val modelKind: String = "pre_match"
 )
 
 @Entity(
@@ -157,6 +159,7 @@ class ModelRegistryRepository(
         if (record.modelId.isBlank() || record.modelVersion.isBlank() ||
             record.sportId.isBlank() || record.marketId.isBlank()
         ) return ModelRegistryResult.Rejected("missing_model_identity")
+        if (record.modelKind !in setOf(MODEL_KIND_PRE_MATCH, MODEL_KIND_IN_PLAY)) return ModelRegistryResult.Rejected("invalid_model_kind")
         if (record.status != STATUS_CANDIDATE || record.approvedAtMs != null ||
             record.revokedAtMs != null
         ) return ModelRegistryResult.Rejected("candidate_must_start_unapproved")
@@ -211,6 +214,8 @@ class ModelRegistryRepository(
     }
 
     companion object {
+        const val MODEL_KIND_PRE_MATCH = "pre_match"
+        const val MODEL_KIND_IN_PLAY = "in_play"
         const val STATUS_CANDIDATE = "candidate"
         const val STATUS_APPROVED = "approved"
         const val STATUS_REVOKED = "revoked"

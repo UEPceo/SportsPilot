@@ -17,6 +17,7 @@ class BwinIngestionWorker(
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
         if (BwinCredentialStore.load(applicationContext) == null ||
             !BwinCredentialStore.isEntainApprovalConfirmed(applicationContext)
         ) return Result.failure()
@@ -30,6 +31,7 @@ class BwinIngestionWorker(
             if (sports.isEmpty()) return Result.retry()
             for (sport in sports) {
                 if (isStopped) return Result.retry()
+                if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
                 val sportId = sport.optString("id")
                 if (sportId.isBlank()) continue
                 val sportName = sport.optString("name").ifBlank { sport.optString("englishName", sportId) }
@@ -38,6 +40,7 @@ class BwinIngestionWorker(
                 var completed = false
                 do {
                     if (isStopped) return Result.retry()
+                    if (BwinInPlayMonitoringService.isActive(applicationContext)) return Result.success()
                     val page = client.getFixtures(
                         sportId = sportId,
                         onlyMainMarkets = false,
@@ -47,6 +50,7 @@ class BwinIngestionWorker(
                     val normalized = BwinPageNormalizer.normalize(sportId, page.items, receivedAt)
                     val nextCursor = page.nextUrl
                     val old = dao.syncState(sportId)
+                    ExecutionQuoteMirror.persist(applicationContext, normalized.quotes)
                     dao.persistPage(
                         sport = SportRecord(sportId, sportName, receivedAt),
                         fixtures = normalized.fixtures,
@@ -70,8 +74,29 @@ class BwinIngestionWorker(
             }
             Result.success()
         } catch (error: BwinApiException) {
+            ErrorTraceRepository(dao).record(
+                component = "bwin_ingestion",
+                operation = "doWork",
+                errorCode = if (error.retryable) "bwin_api_retryable" else "bwin_api_permanent",
+                severity = if (error.retryable) "warning" else "error",
+                retryable = error.retryable,
+                safeMessage = "Bwin provider request failed; response details intentionally omitted.",
+                nowMs = System.currentTimeMillis(),
+                correlationId = "bwin-$attemptedAt"
+            )
             if (error.retryable) Result.retry() else Result.failure()
         } catch (error: Exception) {
+            ErrorTraceRepository(dao).record(
+                component = "bwin_ingestion",
+                operation = "doWork",
+                errorCode = "bwin_ingestion_unhandled",
+                severity = "error",
+                retryable = true,
+                safeMessage = "Unhandled ingestion failure: " + error.javaClass.simpleName,
+                nowMs = System.currentTimeMillis(),
+                correlationId = "bwin-$attemptedAt",
+                stackDigest = ErrorTraceRepository.stackDigest(error)
+            )
             Result.retry()
         }
     }

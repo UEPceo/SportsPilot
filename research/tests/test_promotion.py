@@ -1,4 +1,5 @@
 import pytest
+
 from sportspilot_research.promotion import ModelEvaluation, PromotionPolicy, compare_models
 
 

@@ -1,11 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from sportspilot_research.match_intelligence import (
     FeatureObservation,
     SourceCapability,
     build_match_diagnostic,
 )
+
 
 DECISION = datetime(2026, 12, 30, 18, 0, tzinfo=UTC)
 

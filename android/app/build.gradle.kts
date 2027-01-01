@@ -11,8 +11,14 @@ android {
         applicationId = "com.sportspilot.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI artifacts must always be installable over the previous CI build.
+        // Local builds can override with -PversionCode=<monotonic integer>.
+        versionCode = providers.gradleProperty("versionCode")
+            .orElse(providers.environmentVariable("GITHUB_RUN_NUMBER"))
+            .orElse("2")
+            .get()
+            .toInt()
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }
@@ -52,4 +58,9 @@ dependencies {
     kapt("androidx.room:room-compiler:2.6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    // Android stubs do not implement org.json in local JVM tests; use the real parser.
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

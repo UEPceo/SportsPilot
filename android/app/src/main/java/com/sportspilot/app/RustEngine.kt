@@ -10,4 +10,7 @@ object RustEngine {
     }
 
     external fun evaluate(requestJson: String): String
+
+    /** In-play position recommendation; no bet/cash-out execution is performed. */
+    external fun evaluateInPlay(requestJson: String): String
 }

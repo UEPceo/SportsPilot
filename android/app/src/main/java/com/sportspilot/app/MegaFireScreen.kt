@@ -117,8 +117,8 @@ fun MegaFireScreen() {
                 Text(status)
                 ocrNumber?.let { detected ->
                     Text("OCR detectado: $detected · ${(ocrConfidence * 100).toInt()}% · $ocrSource")
-                    Text("Números Fire OCR: " + if (ocrFireNumbers.isEmpty()) "no detectados" else ocrFireNumbers.joinToString(", "))
-                    Text("No se añade al histórico hasta que confirmes que es el último resultado real.")
+                    Text("Números Fire OCR: " + if (ocrFireNumbers.isEmpty()) "no detectados · se guardan como desconocidos" else ocrFireNumbers.joinToString(", "))
+                    Text("Confirma el número ganador. Los datos Fire solo se analizan si se han detectado; un OCR vacío no se interpreta como cero números Fire.")
                     Button(
                         enabled = ocrTimestamp > lastConfirmedOcrTimestamp,
                         onClick = {
@@ -272,6 +272,7 @@ fun MegaFireScreen() {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Informe estadístico", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                     Text("Muestra válida: ${result.optInt("spins")} · excluidas: ${result.optInt("excluded_unconfirmed")}")
+                    Text("Rondas con datos Fire verificados: ${result.optInt("fire_observations")}")
                     Text("Rondas con datos Fire verificados: ${result.optInt("fire_observations")}")
                     Text("Probabilidad teórica por número: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
                     val pValue = if (result.isNull("chi_square_p_value")) "no disponible (muestra insuficiente)" else "%.4f".format(result.optDouble("chi_square_p_value"))

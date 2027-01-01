@@ -303,5 +303,6 @@ def derive_team_form(
             goals_against_per_match=goals_against / count,
             home_matches=sum(item[4] for item in recent),
             away_matches=sum(not item[4] for item in recent),
+            competition_code=competition_code,
         ))
     return tuple(sorted(result, key=lambda item: (-item.points_per_match, -item.goals_for_per_match, item.team_name)))

@@ -15,8 +15,10 @@ from .challenger_evaluation import (
 from .football_data import MatchResult
 
 
-def _parse_timestamp(value: str | None) -> datetime | None:
+def _parse_timestamp(value: str | None, *, required: bool = False) -> datetime | None:
     if value is None:
+        if required:
+            raise ValueError("archive kickoff timestamp is required")
         return None
     parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
@@ -35,7 +37,7 @@ def load_archive(path: Path) -> list[MatchResult]:
                 matches.append(
                     MatchResult(
                         match_id=int(row["match_id"]),
-                        utc_date=_parse_timestamp(row["utc_date"]),
+                        utc_date=_parse_timestamp(row.get("utc_date"), required=True),
                         status=str(row["status"]),
                         matchday=row.get("matchday"),
                         home_team_id=row.get("home_team_id"),

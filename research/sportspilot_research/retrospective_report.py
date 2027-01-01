@@ -18,7 +18,7 @@ from .football_data import MatchResult
 def _parse_timestamp(value: str | None) -> datetime | None:
     if value is None:
         return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("archive timestamps must include a timezone")
     return parsed

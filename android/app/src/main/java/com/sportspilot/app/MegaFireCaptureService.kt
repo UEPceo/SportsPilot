@@ -235,6 +235,12 @@ class MegaFireCaptureService : Service() {
                 recognizer.process(InputImage.fromMediaImage(image, 0))
                     .addOnSuccessListener { result ->
                         val history = findHistoryNumbers(result, image.width, image.height)
+                        val numericTokens = result.textBlocks.sumOf { block ->
+                            block.lines.sumOf { line -> line.elements.count { element ->
+                                element.text.trim().matches(Regex("^(?:[0-9]|[1-2][0-9]|3[0-6])$"))
+                            } }
+                        }
+                        latestOcrLabel = "OCR: ${result.textBlocks.size} bloques · ${numericTokens} tokens 0–36 · fila historial ${history.size}"
                         if (history.isNotEmpty()) {
                             latestHistoryNumbers = history.take(12).map { it.first }
                             latestHistoryAt = System.currentTimeMillis()
@@ -334,23 +340,37 @@ class MegaFireCaptureService : Service() {
         }
     }
 
-    /** Bwin's bottom history strip is newest-to-oldest from left to right. */
+    /**
+     * Locate the horizontal history row from OCR geometry instead of assuming a fixed
+     * screen Y coordinate. Chrome viewport, browser bars and display scaling move it.
+     * Select the densest row of roulette-number tokens in the lower 60% of the display.
+     */
     private fun findHistoryNumbers(text: Text, width: Int, height: Int): List<Triple<Int, Float, String>> {
-        val top = height * 0.805f
-        val bottom = height * 0.875f
-        val left = width * 0.015f
-        val right = width * 0.70f
-        val candidates = mutableListOf<Pair<Int, Triple<Int, Float, String>>>()
+        val tokens = mutableListOf<Triple<Int, Float, android.graphics.Rect>>()
         for (block in text.textBlocks) for (line in block.lines) for (element in line.elements) {
             val box = element.boundingBox ?: continue
-            if (box.exactCenterY() !in top..bottom || box.exactCenterX() !in left..right) continue
+            if (box.exactCenterY() < height * 0.40f) continue
             val token = element.text.trim()
             if (!token.matches(Regex("^(?:[0-9]|[1-2][0-9]|3[0-6])$"))) continue
             val number = token.toIntOrNull() ?: continue
             val confidence = element.confidence.coerceIn(0f, 1f).takeIf { it > 0f } ?: 0.5f
-            candidates.add(box.left to Triple(number, confidence, token))
+            tokens.add(Triple(number, confidence, box))
         }
-        return candidates.sortedBy { it.first }.map { it.second }.take(12)
+        if (tokens.isEmpty()) return emptyList()
+
+        val rowTolerance = (height * 0.045f).coerceAtLeast(18f)
+        val rows = tokens.groupBy { token ->
+            (token.third.exactCenterY() / rowTolerance).toInt()
+        }
+        val bestRow = rows.values
+            .filter { it.size in 3..20 }
+            .maxWithOrNull(compareBy<List<Triple<Int, Float, android.graphics.Rect>>> { it.size }
+                .thenBy { row -> row.map { it.third.exactCenterY() }.average() })
+            ?: return emptyList()
+
+        return bestRow.sortedBy { it.third.left }.map {
+            Triple(it.first, it.second, it.first.toString())
+        }.take(12)
     }
 
     /** Large glyphs in the upper video panel are the Fire reveal; static grid cells are smaller. */

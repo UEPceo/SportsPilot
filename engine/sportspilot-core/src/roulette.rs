@@ -201,3 +201,129 @@ mod tests {
         assert_eq!(analyze(&[spin(37)]).unwrap_err(),"pocket_out_of_range");
     }
 }
+
+
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SimulationConfig {
+    #[serde(default = "default_sim_spins")] pub spins: usize,
+    #[serde(default = "default_pick_count")] pub picks: usize,
+    #[serde(default = "default_fire_min")] pub fire_min: usize,
+    #[serde(default = "default_fire_max")] pub fire_max: usize,
+    #[serde(default = "default_seed")] pub seed: u64,
+    #[serde(default = "default_warmup")] pub warmup: usize,
+}
+fn default_sim_spins() -> usize { 1_000 }
+fn default_pick_count() -> usize { 5 }
+fn default_fire_min() -> usize { 2 }
+fn default_fire_max() -> usize { 3 }
+fn default_seed() -> u64 { 0x5350_4f52_5453_5049 }
+fn default_warmup() -> usize { 100 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SimulationReport {
+    pub simulated_spins: usize,
+    pub warmup_spins: usize,
+    pub picks_per_spin: usize,
+    pub fire_count_min: usize,
+    pub fire_count_max: usize,
+    pub seed: u64,
+    pub winner_hits: usize,
+    pub winner_hit_rate: f64,
+    pub winner_hit_wilson_low: f64,
+    pub winner_hit_wilson_high: f64,
+    pub random_winner_baseline: f64,
+    pub fire_hits: usize,
+    pub fire_hit_rate: f64,
+    pub random_fire_baseline: f64,
+    pub any_fire_revealed_rate: f64,
+    pub observed_wheel_counts: Vec<u64>,
+    pub note: String,
+}
+
+struct SimRng(u64);
+impl SimRng {
+    fn next(&mut self) -> u64 {
+        // xorshift64*: deterministic, reproducible simulation only; not cryptographic.
+        let mut x = self.0;
+        x ^= x >> 12; x ^= x << 25; x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    fn below(&mut self, n: usize) -> usize { (self.next() % n as u64) as usize }
+}
+
+pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static str> {
+    if config.spins == 0 || config.spins > 1_000_000 { return Err("invalid_simulation_spin_count"); }
+    if config.picks == 0 || config.picks > 37 { return Err("invalid_pick_count"); }
+    if config.fire_min > config.fire_max || config.fire_max > 36 { return Err("invalid_fire_count_range"); }
+    if config.warmup > 100_000 { return Err("invalid_warmup"); }
+    let mut rng = SimRng(if config.seed == 0 { default_seed() } else { config.seed });
+    let mut counts = [0_u64; POCKETS];
+    let mut hits = 0_usize;
+    let mut fire_hits = 0_usize;
+    let mut any_fire = 0_usize;
+    let mut evaluated = 0_usize;
+
+    for turn in 0..(config.warmup + config.spins) {
+        let winner = rng.below(POCKETS);
+        let fire_count = if config.fire_min == config.fire_max { config.fire_min }
+            else { config.fire_min + rng.below(config.fire_max - config.fire_min + 1) };
+        let mut fires = [false; POCKETS];
+        let mut assigned = 0;
+        while assigned < fire_count {
+            let n = rng.below(POCKETS);
+            if !fires[n] { fires[n] = true; assigned += 1; }
+        }
+
+        if turn >= config.warmup {
+            // Historical-frequency strategy, strictly using prior spins (no look-ahead).
+            // Deterministic tie-break by pocket number.
+            let mut ranked: Vec<usize> = (0..POCKETS).collect();
+            ranked.sort_by(|a,b| counts[*b].cmp(&counts[*a]).then_with(|| a.cmp(b)));
+            let selected = &ranked[..config.picks];
+            if selected.contains(&winner) { hits += 1; }
+            if selected.iter().any(|n| fires[*n]) { fire_hits += 1; }
+            if fires.iter().any(|v| *v) { any_fire += 1; }
+            evaluated += 1;
+        }
+        counts[winner] += 1;
+    }
+
+    let (lo, hi) = wilson(hits as u64, evaluated as u64);
+    let fire_avg = (config.fire_min + config.fire_max) as f64 / 2.0;
+    let random_fire_baseline = 1.0 - (0..config.picks).map(|i| (37.0-fire_avg-i as f64)/(37.0-i as f64)).product::<f64>();
+    Ok(SimulationReport {
+        simulated_spins: evaluated, warmup_spins: config.warmup, picks_per_spin: config.picks,
+        fire_count_min: config.fire_min, fire_count_max: config.fire_max, seed: rng.0,
+        winner_hits: hits, winner_hit_rate: hits as f64/evaluated as f64,
+        winner_hit_wilson_low: lo, winner_hit_wilson_high: hi,
+        random_winner_baseline: config.picks as f64/37.0,
+        fire_hits, fire_hit_rate: fire_hits as f64/evaluated as f64,
+        random_fire_baseline, any_fire_revealed_rate: any_fire as f64/evaluated as f64,
+        observed_wheel_counts: counts.to_vec(),
+        note: "Synthetic null test: each winner is independent uniform 0..36; Fire numbers are independently sampled without replacement. Picks use prior-frequency ranking only. This is not a forecast or evidence of real Bwin edge; Fire-count range is an explicit simulation assumption, not a verified game rule.".to_string(),
+    })
+}
+
+#[cfg(test)]
+mod simulation_tests {
+    use super::*;
+    #[test] fn thousand_spin_simulation_is_reproducible_and_bounded() {
+        let cfg = SimulationConfig { spins: 1_000, picks: 5, fire_min: 2, fire_max: 3, seed: 42, warmup: 100 };
+        let a = simulate(&cfg).unwrap();
+        let b = simulate(&cfg).unwrap();
+        assert_eq!(a.winner_hits, b.winner_hits);
+        assert_eq!(a.fire_hits, b.fire_hits);
+        assert_eq!(a.simulated_spins, 1_000);
+        assert!((0.0..=1.0).contains(&a.winner_hit_rate));
+        assert!((0.0..=1.0).contains(&a.fire_hit_rate));
+        assert_eq!(a.observed_wheel_counts.iter().sum::<u64>(), 1_100);
+    }
+    #[test] fn simulation_rejects_invalid_configuration() {
+        assert_eq!(simulate(&SimulationConfig { spins:0, ..Default::default() }).unwrap_err(),"invalid_simulation_spin_count");
+    }
+}
+impl Default for SimulationConfig {
+    fn default() -> Self { Self { spins:default_sim_spins(), picks:default_pick_count(), fire_min:default_fire_min(), fire_max:default_fire_max(), seed:default_seed(), warmup:default_warmup() } }
+}

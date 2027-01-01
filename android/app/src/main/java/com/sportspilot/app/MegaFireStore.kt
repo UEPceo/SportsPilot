@@ -10,7 +10,8 @@ import org.json.JSONObject
 data class MegaFireSpin(
     val pocket: Int, val fireNumbers: List<Int>, val timestampMs: Long,
     val confidence: Double = 1.0, val confirmed: Boolean = true, val source: String = "manual",
-    val sessionId: String = "manual"
+    val sessionId: String = "manual",
+    val fireConfirmed: Boolean = true
 ) {
     val eventKey: String get() = "$sessionId:$timestampMs:$pocket:$source"
 }
@@ -21,7 +22,7 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
             pocket INTEGER NOT NULL CHECK(pocket BETWEEN 0 AND 36), fire_numbers TEXT NOT NULL,
             timestamp_ms INTEGER NOT NULL, confidence REAL NOT NULL, confirmed INTEGER NOT NULL,
             source TEXT NOT NULL, session_id TEXT NOT NULL DEFAULT 'legacy',
-            event_key TEXT NOT NULL UNIQUE)""")
+            event_key TEXT NOT NULL UNIQUE, fire_confirmed INTEGER NOT NULL DEFAULT 0)""")
         db.execSQL("CREATE INDEX idx_spins_timestamp ON spins(timestamp_ms)")
         db.execSQL("CREATE INDEX idx_spins_session_time ON spins(session_id,timestamp_ms)")
     }
@@ -33,6 +34,9 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
             db.execSQL("CREATE UNIQUE INDEX idx_spins_event_key ON spins(event_key)")
             db.execSQL("CREATE INDEX idx_spins_session_time ON spins(session_id,timestamp_ms)")
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE spins ADD COLUMN fire_confirmed INTEGER NOT NULL DEFAULT 0")
+        }
     }
     @Synchronized fun insert(spin: MegaFireSpin): Boolean {
         require(spin.pocket in 0..36 && spin.fireNumbers.all { it in 0..36 })
@@ -42,6 +46,7 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
             put("timestamp_ms", spin.timestampMs); put("confidence", spin.confidence)
             put("confirmed", if (spin.confirmed) 1 else 0); put("source", spin.source)
             put("session_id", spin.sessionId); put("event_key", spin.eventKey)
+            put("fire_confirmed", if (spin.fireConfirmed) 1 else 0)
         }
         return writableDatabase.insertWithOnConflict("spins", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
     }
@@ -52,7 +57,7 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
     }
     @Synchronized fun exportJson(sessionId: String? = null): String {
         val out = JSONArray()
-        val sql = if (sessionId == null) "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins ORDER BY id"
+        val sql = if (sessionId == null) "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id,fire_confirmed FROM spins ORDER BY id"
             else "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins WHERE session_id=? ORDER BY id"
         readableDatabase.rawQuery(sql, if (sessionId == null) null else arrayOf(sessionId)).use { c ->
             while (c.moveToNext()) {
@@ -61,6 +66,7 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
                 out.put(JSONObject().apply {
                     put("pocket", c.getInt(0)); put("fire_numbers", fires); put("timestamp_ms", c.getLong(2))
                     put("confidence", c.getDouble(3)); put("confirmed", c.getInt(4) == 1); put("source", c.getString(5)); put("session_id", c.getString(6))
+                    put("fire_confirmed", c.getInt(7) == 1)
                 })
             }
         }

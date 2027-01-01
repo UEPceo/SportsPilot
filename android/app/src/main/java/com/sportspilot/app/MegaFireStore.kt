@@ -58,7 +58,7 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
     @Synchronized fun exportJson(sessionId: String? = null): String {
         val out = JSONArray()
         val sql = if (sessionId == null) "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id,fire_confirmed FROM spins ORDER BY id"
-            else "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins WHERE session_id=? ORDER BY id"
+            else "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id,fire_confirmed FROM spins WHERE session_id=? ORDER BY id"
         readableDatabase.rawQuery(sql, if (sessionId == null) null else arrayOf(sessionId)).use { c ->
             while (c.moveToNext()) {
                 val fires = JSONArray()

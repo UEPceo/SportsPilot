@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.MediaRecorder
@@ -24,11 +25,22 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 import java.io.File
+import java.util.regex.Pattern
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 class MegaFireCaptureService : Service() {
     private var projection: MediaProjection? = null
     private var recorder: MediaRecorder? = null
     private var virtualDisplay: VirtualDisplay? = null
+    private var ocrDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private var lastOcrAt = 0L
+    private var lastDetectedNumber = -1
+    private var lastDetectionSavedAt = 0L
+    private var latestOcrLabel = "Esperando resultado reconocido"
     private var overlay: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -46,7 +58,7 @@ class MegaFireCaptureService : Service() {
             val spins = store.count()
             overlay?.text = "MEGA FIRE · ${spins} tiradas\nFrecuencia observada: " +
                 top.joinToString("  ") { "${it.first} (${it.second})" } +
-                "\nNo predice el siguiente giro · detener"
+                "\nOCR: $latestOcrLabel\nFrecuencia ≠ predicción"
             handler.postDelayed(this, 5000)
         }
     }
@@ -86,12 +98,58 @@ class MegaFireCaptureService : Service() {
             mr.setVideoEncodingBitRate(4_000_000); mr.setVideoFrameRate(24)
             mr.setVideoSize(width - (width % 2), height - (height % 2))
             mr.prepare()
-            virtualDisplay = projection!!.createVirtualDisplay("SportsPilot-MegaFire", width, height, density,
+            virtualDisplay = projection!!.createVirtualDisplay("SportsPilot-MegaFire-Recorder", width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, mr.surface, null, handler)
+            imageReader = ImageReader.newInstance(width, height, android.graphics.ImageFormat.YUV_420_888, 2).also { reader ->
+                reader.setOnImageAvailableListener({ source -> processOcrFrame(source) }, handler)
+            }
+            ocrDisplay = projection!!.createVirtualDisplay("SportsPilot-MegaFire-OCR", width, height, density,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader!!.surface, null, handler)
             mr.start()
             showOverlay()
         } catch (_: Exception) { stopCapture() }
     }
+    private fun processOcrFrame(source: ImageReader) {
+        val image = try { source.acquireLatestImage() } catch (_: Exception) { null } ?: return
+        val now = System.currentTimeMillis()
+        if (now - lastOcrAt < 900L) { image.close(); return }
+        lastOcrAt = now
+        val input = try { InputImage.fromMediaImage(image, 0) } catch (_: Exception) { image.close(); return }
+        recognizer.process(input)
+            .addOnSuccessListener { result ->
+                val candidate = findResultCandidate(result.text)
+                if (candidate != null) {
+                    val (number, confidence, label) = candidate
+                    val timestamp = System.currentTimeMillis()
+                    latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · pendiente de confirmar"
+                    if (number != lastDetectedNumber || timestamp - lastDetectionSavedAt > 15_000L) {
+                        lastDetectedNumber = number
+                        lastDetectionSavedAt = timestamp
+                        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                            .putInt(KEY_NUMBER, number).putFloat(KEY_CONFIDENCE, confidence.toFloat())
+                            .putLong(KEY_TIMESTAMP, timestamp).putString(KEY_SOURCE_TEXT, label.take(120)).apply()
+                    }
+                }
+            }
+            .addOnFailureListener { latestOcrLabel = "OCR temporalmente no disponible" }
+            .addOnCompleteListener { image.close() }
+    }
+
+    // Reject arbitrary digits from the betting layout; only accept explicitly labelled result lines.
+    private fun findResultCandidate(text: String): Triple<Int, Double, String>? {
+        val keyword = Regex("(?i)(últim[oa]|resultado|número ganador|ganador|last\\s+number|winning\\s+number|last\\s+result)")
+        val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
+        for (line in text.lines()) {
+            if (!keyword.containsMatchIn(line)) continue
+            val matcher = numberPattern.matcher(line)
+            val values = mutableListOf<Int>()
+            while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(values::add)
+            val distinct = values.distinct()
+            if (distinct.size == 1) return Triple(distinct.first(), 0.75, line.trim())
+        }
+        return null
+    }
+
     private fun showOverlay() {
         if (!Settings.canDrawOverlays(this)) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -112,6 +170,9 @@ class MegaFireCaptureService : Service() {
         overlay?.let { try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {} }
         overlay = null
         try { virtualDisplay?.release() } catch (_: Exception) {}; virtualDisplay = null
+        try { ocrDisplay?.release() } catch (_: Exception) {}; ocrDisplay = null
+        try { imageReader?.close() } catch (_: Exception) {}; imageReader = null
+        try { recognizer.close() } catch (_: Exception) {}
         try { recorder?.stop() } catch (_: Exception) {}
         try { recorder?.reset(); recorder?.release() } catch (_: Exception) {}; recorder = null
         val activeProjection = projection
@@ -141,5 +202,10 @@ class MegaFireCaptureService : Service() {
         const val EXTRA_DATA = "projection_data"
         private const val CHANNEL_ID = "mega_fire_capture"
         private const val NOTIFICATION_ID = 7401
+        const val PREFS = "mega_fire_live_ocr"
+        const val KEY_NUMBER = "number"
+        const val KEY_CONFIDENCE = "confidence"
+        const val KEY_TIMESTAMP = "timestamp"
+        const val KEY_SOURCE_TEXT = "source_text"
     }
 }

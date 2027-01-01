@@ -18,6 +18,8 @@ pub struct Spin {
     pub confidence: f64,
     #[serde(default)]
     pub confirmed: bool,
+    #[serde(default)]
+    pub fire_confirmed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -150,13 +152,15 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
         counts[s.pocket as usize] += 1;
         chronological.push(s.pocket);
         accepted += 1;
-        let mut seen = [false; POCKETS];
-        for n in &s.fire_numbers {
-            if *n as usize >= POCKETS { return Err("fire_number_out_of_range"); }
-            if !seen[*n as usize] {
-                fire[*n as usize] += 1;
-                fire_observations += 1;
-                seen[*n as usize] = true;
+        if s.fire_confirmed {
+            fire_observations += 1;
+            let mut seen = [false; POCKETS];
+            for n in &s.fire_numbers {
+                if *n as usize >= POCKETS { return Err("fire_number_out_of_range"); }
+                if !seen[*n as usize] {
+                    fire[*n as usize] += 1;
+                    seen[*n as usize] = true;
+                }
             }
         }
     }
@@ -234,7 +238,7 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
 mod tests {
     use super::*;
     fn spin(p: u8) -> Spin {
-        Spin { pocket:p, fire_numbers:vec![], timestamp_ms:0, source:"test".into(), confidence:1.0, confirmed:true }
+        Spin { pocket:p, fire_numbers:vec![], timestamp_ms:0, source:"test".into(), confidence:1.0, confirmed:true, fire_confirmed:false }
     }
     #[test] fn fair_reference_and_payout_are_explicit() {
         let a = analyze(&[]).unwrap();
@@ -243,7 +247,7 @@ mod tests {
         assert!((a.base_straight_up_net_ev+7.0/37.0).abs()<1e-12);
     }
     #[test] fn counts_and_unconfirmed_exclusion() {
-        let mut s=spin(7); s.fire_numbers=vec![7,12,12];
+        let mut s=spin(7); s.fire_numbers=vec![7,12,12]; s.fire_confirmed=true;
         let mut u=spin(7); u.confirmed=false;
         let a=analyze(&[s,u]).unwrap();
         assert_eq!(a.spins,1); assert_eq!(a.excluded_unconfirmed,1);
@@ -251,6 +255,21 @@ mod tests {
         assert!(a.chi_square_p_value.is_none());
     }
 
+
+    #[test]
+    fn unverified_fire_ocr_is_not_counted_as_a_zero_fire_observation() {
+        let mut unknown = spin(12);
+        unknown.fire_numbers = vec![];
+        unknown.fire_confirmed = false;
+        let mut verified = spin(12);
+        verified.fire_numbers = vec![3, 9];
+        verified.fire_confirmed = true;
+        let a = analyze(&[unknown, verified]).unwrap();
+        assert_eq!(a.spins, 2);
+        assert_eq!(a.fire_observations, 1);
+        assert_eq!(a.fire_counts[3], 1);
+        assert_eq!(a.fire_counts[9], 1);
+    }
     #[test]
     fn discovery_holdout_never_authorizes_bet_without_prospective_replication() {
         let mut data = Vec::new();

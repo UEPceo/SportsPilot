@@ -165,3 +165,10 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - The Odds API key remains encrypted with Android Keystore. No automatic odds polling, retries or raw odds persistence. The free 500-credit quota and local 50-credit reserve remain in force. One full six-league reference sweep costs up to 6 credits; actual empty responses may cost zero per provider policy.
 - Reference bookmakers from one aggregator are not independent data vendors. The consensus is a market benchmark only; it is not Bwin's executable price. Feed delay semantics and Bwin quote publication timestamps/liquidity remain unverified. No +EV or LIVE recommendation is authorized.
 - This is source-level implementation only until Android unit tests, Gradle build and full CI complete. APK not built or published from this change.
+
+
+## Retrospective archive diagnostics (2027-01-01)
+- The OpenFootball parser now quarantines invalid calendar headers rather than coercing impossible dates. In the 2019-20 source, "Sat Feb 29" is invalid for that season and was skipped; the archive report lists invalid headers for audit.
+- Latest completed research pipeline run built 4,867 source match rows, obtained 4,664 common baseline/challenger predictions, and used a 1,399-match chronological holdout with an explicitly assumed 48-hour availability embargo. This remains a retrospective proxy, not strict point-in-time validation, because the archive has no result-publication timestamps.
+- Ruff and all 119 Python tests passed on the pipeline run. The report generation step succeeded, but artifact publication initially failed because the workflow passed a literal $RUNNER_TEMP path to upload-artifact; the workflow path is corrected to use runner.temp and is awaiting a fresh run.
+- No Brier/log-loss comparison or profitability claim is promoted from this run until the report artifact is successfully published and inspected.

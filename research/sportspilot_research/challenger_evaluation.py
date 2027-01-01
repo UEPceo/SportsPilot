@@ -31,6 +31,7 @@ class PairedDelta:
 
 @dataclass(frozen=True)
 class ChallengerComparison:
+    competition_code: str
     baseline_model_id: str
     challenger_model_id: str
     total_common_predictions: int
@@ -113,6 +114,7 @@ def compare_poisson_challengers(
     maximum_history_days: int = 365,
     bootstrap_iterations: int = 2_000,
     seed: int = 23,
+    competition_code: str = "PD",
 ) -> ChallengerComparison:
     """Compare baseline and recency challenger on an identical chronological holdout.
 
@@ -120,6 +122,9 @@ def compare_poisson_challengers(
     is no later than the target kickoff. Hyperparameters must be fixed before
     evaluating the holdout; this function does not tune or approve either model.
     """
+    if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+        raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+    competition_code = competition_code.upper()
     if minimum_holdout_sample < 30:
         raise ValueError("minimum_holdout_sample must be at least 30")
     if not 0.1 <= holdout_fraction <= 0.5:
@@ -159,6 +164,7 @@ def compare_poisson_challengers(
                 half_life_days=half_life_days,
                 prior_strength_matches=prior_strength_matches,
                 maximum_history_days=maximum_history_days,
+                competition_code=competition_code,
             )
         except ValueError:
             insufficient += 1
@@ -196,8 +202,9 @@ def compare_poisson_challengers(
     challenger_accuracy = (challenger_p.argmax(axis=1) == outcomes).astype(float)
 
     return ChallengerComparison(
-        baseline_model_id="poisson_venue_baseline_v1",
-        challenger_model_id="poisson_venue_recency_challenger_v1",
+        competition_code=competition_code,
+        baseline_model_id=f"poisson_venue_baseline_v1:{competition_code}",
+        challenger_model_id=f"poisson_venue_recency_challenger_v1:{competition_code}",
         total_common_predictions=len(common),
         holdout_sample_size=holdout_size,
         holdout_start=holdout[0][0],
@@ -239,6 +246,7 @@ def compare_poisson_challengers_retrospective(
     maximum_history_days: int = 365,
     bootstrap_iterations: int = 2_000,
     seed: int = 23,
+    competition_code: str = "PD",
 ) -> RetrospectiveComparison:
     """Run a retrospective diagnostic with an explicitly assumed result embargo.
 
@@ -264,6 +272,7 @@ def compare_poisson_challengers_retrospective(
         maximum_history_days=maximum_history_days,
         bootstrap_iterations=bootstrap_iterations,
         seed=seed,
+        competition_code=competition_code,
     )
     report = replace(
         report,

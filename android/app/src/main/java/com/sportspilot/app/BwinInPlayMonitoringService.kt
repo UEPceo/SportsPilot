@@ -119,11 +119,20 @@ class BwinInPlayMonitoringService : Service() {
                         scoreboardCursors[sportId] = scoreboardNext
                         val captureAt = System.currentTimeMillis()
                         BwinScoreboardNormalizer.normalize(sportId, scoreboards.items, captureAt).forEach { input ->
+                            val previous = dao.latestInPlayEventState(input.eventId)
                             when (val result = stateRepository.ingest(input)) {
+                                is InPlayIngestResult.Stored -> {
+                                    val current = dao.inPlayEventStateByEvidenceId(result.stateEvidenceId)
+                                    if (current != null) {
+                                        MatchEventNotifier.publish(
+                                            this@BwinInPlayMonitoringService, previous, current
+                                        )
+                                    }
+                                }
                                 is InPlayIngestResult.Rejected -> recordError(
                                     dao, "inplay_state_" + result.reason, captureAt, correlation
                                 )
-                                else -> Unit
+                                InPlayIngestResult.Duplicate -> Unit
                             }
                         }
                     } catch (error: CancellationException) {

@@ -292,8 +292,10 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
     }
 
     let (lo, hi) = wilson(hits as u64, evaluated as u64);
-    let fire_avg = (config.fire_min + config.fire_max) as f64 / 2.0;
-    let random_fire_baseline = 1.0 - (0..config.picks).map(|i| (37.0-fire_avg-i as f64)/(37.0-i as f64)).product::<f64>();
+    let fire_range = config.fire_max - config.fire_min + 1;
+    let random_fire_baseline = (config.fire_min..=config.fire_max).map(|fire_count| {
+        1.0 - (0..config.picks).map(|i| (37.0-fire_count as f64-i as f64)/(37.0-i as f64)).product::<f64>()
+    }).sum::<f64>() / fire_range as f64;
     Ok(SimulationReport {
         simulated_spins: evaluated, warmup_spins: config.warmup, picks_per_spin: config.picks,
         fire_count_min: config.fire_min, fire_count_max: config.fire_max, seed: actual_seed,

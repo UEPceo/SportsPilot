@@ -59,3 +59,24 @@ def test_client_requires_token_and_enforces_request_budget():
     client.get_matches()
     with pytest.raises(RuntimeError, match="budget exhausted"):
         client.get_matches()
+
+
+def test_client_routes_standings_and_matches_to_selected_competition():
+    calls = []
+
+    def transport(url, _headers, _timeout):
+        calls.append(url)
+        if "/standings?" in url:
+            return {"standings": [{"type": "TOTAL", "table": []}]}
+        return {"matches": []}
+
+    client = FootballDataClient("secret", competition_code="PL", transport=transport)
+    client.get_standings(season_start_year=2025)
+    client.get_matches(season_start_year=2025)
+    assert all("/competitions/PL/" in url for url in calls)
+    assert client.competition_code == "PL"
+
+
+def test_client_rejects_malformed_competition_code():
+    with pytest.raises(ValueError, match="competition_code"):
+        FootballDataClient("secret", competition_code="../PL")

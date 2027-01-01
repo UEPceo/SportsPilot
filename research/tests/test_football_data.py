@@ -106,3 +106,15 @@ def test_client_rejects_competition_outside_declared_free_tier():
     client = FootballDataClient("secret", transport=lambda *_: {"matches": []})
     with pytest.raises(ValueError, match="not in the declared free-tier registry"):
         client.get_matches(competition_code="MLS")
+
+
+def test_team_form_isolated_by_competition_even_when_team_ids_overlap():
+    pd = MatchResult(101, datetime(2026, 12, 1, tzinfo=UTC), "FINISHED", 1, 1, "A", 2, "B", 3, 0, None, "PD")
+    pl = MatchResult(102, datetime(2026, 12, 2, tzinfo=UTC), "FINISHED", 1, 1, "A", 2, "B", 0, 4, None, "PL")
+    as_of = datetime(2026, 12, 3, tzinfo=UTC)
+    pd_form = derive_team_form([pd, pl], as_of, competition_code="PD")
+    pl_form = derive_team_form([pd, pl], as_of, competition_code="PL")
+    assert {row.competition_code for row in pd_form} == {"PD"}
+    assert {row.competition_code for row in pl_form} == {"PL"}
+    assert next(row for row in pd_form if row.team_id == 1).wins == 1
+    assert next(row for row in pl_form if row.team_id == 1).losses == 1

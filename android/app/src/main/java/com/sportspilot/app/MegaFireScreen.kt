@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -101,7 +102,7 @@ fun MegaFireScreen() {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Captura de pantalla", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                Text("La grabación MP4 se guarda en el almacenamiento privado de SportsPilot. Android solicitará permiso en cada sesión.")
+                Text("La grabación MP4 se guarda en el almacenamiento privado de SportsPilot. Android solicitará permiso en cada sesión. En Android 14 o superior se solicita pantalla completa para que la captura continúe al alternar entre Chrome y SportsPilot.")
                 Button(onClick = {
                     if (!Settings.canDrawOverlays(context)) {
                         val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
@@ -109,7 +110,14 @@ fun MegaFireScreen() {
                         status = "Concede permiso para mostrar la superposición y vuelve aquí."
                     } else {
                         val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        captureLauncher.launch(manager.createScreenCaptureIntent())
+                        // Android 14+ defaults to app-window sharing unless the full display is requested.
+                        // A full-display projection survives switching between Chrome and SportsPilot.
+                        val captureIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            manager.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+                        } else {
+                            manager.createScreenCaptureIntent()
+                        }
+                        captureLauncher.launch(captureIntent)
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación + superposición") }
                 Button(onClick = {

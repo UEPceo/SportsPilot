@@ -96,3 +96,9 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Uses completed fixtures strictly before the decision timestamp; unfinished, same-time and future fixtures are excluded.
 - Requires venue-specific history for both teams and returns normalized 1X2 probabilities with training provenance.
 - Research primitive only: no fitted production model, OOS evidence, or recommendation activation is claimed.
+
+## Pre-match football forecast research challenger (2027-01-01)
+- Added a separate exponential-recency-weighted venue Poisson challenger with configurable half-life, prior shrinkage, fixed maximum history horizon, strict pre-decision filtering and effective sample-size diagnostics.
+- The challenger is isolated from the Android recommendation path and does not change the existing research baseline or ModelRegistry approval state.
+- Deterministic unit tests cover probability normalization, temporal filtering, venue-history requirements, hyperparameter validation and sensitivity to half-life. These tests are added but not yet CI-verified.
+- No walk-forward comparison, calibration, CLV or prospective OOS evidence has been produced. The challenger must not be used to create betting recommendations until those gates are passed.

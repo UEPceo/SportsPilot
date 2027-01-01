@@ -82,7 +82,6 @@ class FootballDataFeatureEngineTest {
         )
         assertNull(FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf))
     }
-}
 
     @Test fun neverPoolsFinishedHistoryFromAnotherCompetition() {
         val pdHistory = listOf(
@@ -114,3 +113,4 @@ class FootballDataFeatureEngineTest {
         assertEquals("football_data_poisson_context_research_v2:PL", result.modelId)
         assertEquals(4, result.trainingMatches)
     }
+}

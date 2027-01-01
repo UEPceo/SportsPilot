@@ -1,6 +1,7 @@
 //! Mega Fire Blaze Roulette descriptive statistics.
 //! This module never predicts independent future spins from past frequencies.
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 const POCKETS: usize = 37;
 
@@ -212,6 +213,7 @@ pub struct SimulationConfig {
     #[serde(default = "default_fire_max")] pub fire_max: usize,
     #[serde(default = "default_seed")] pub seed: u64,
     #[serde(default = "default_warmup")] pub warmup: usize,
+    #[serde(default = "default_window_size")] pub window_size: usize,
 }
 fn default_sim_spins() -> usize { 1_000 }
 fn default_pick_count() -> usize { 5 }
@@ -219,11 +221,13 @@ fn default_fire_min() -> usize { 2 }
 fn default_fire_max() -> usize { 3 }
 fn default_seed() -> u64 { 0x5350_4f52_5453_5049 }
 fn default_warmup() -> usize { 100 }
+fn default_window_size() -> usize { 100 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SimulationReport {
     pub simulated_spins: usize,
     pub warmup_spins: usize,
+    pub window_size: usize,
     pub picks_per_spin: usize,
     pub fire_count_min: usize,
     pub fire_count_max: usize,
@@ -258,9 +262,11 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
     if config.picks == 0 || config.picks > 37 { return Err("invalid_pick_count"); }
     if config.fire_min > config.fire_max || config.fire_max > 36 { return Err("invalid_fire_count_range"); }
     if config.warmup > 100_000 { return Err("invalid_warmup"); }
+    if config.window_size == 0 || config.window_size > 100_000 { return Err("invalid_window_size"); }
     let actual_seed = if config.seed == 0 { default_seed() } else { config.seed };
     let mut rng = SimRng(actual_seed);
     let mut counts = [0_u64; POCKETS];
+    let mut history = VecDeque::<usize>::new();
     let mut hits = 0_usize;
     let mut fire_hits = 0_usize;
     let mut any_fire = 0_usize;
@@ -289,6 +295,10 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
             evaluated += 1;
         }
         counts[winner] += 1;
+        history.push_back(winner);
+        if history.len() > config.window_size {
+            if let Some(oldest) = history.pop_front() { counts[oldest] -= 1; }
+        }
     }
 
     let (lo, hi) = wilson(hits as u64, evaluated as u64);
@@ -297,7 +307,7 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
         1.0 - (0..config.picks).map(|i| (37.0-fire_count as f64-i as f64)/(37.0-i as f64)).product::<f64>()
     }).sum::<f64>() / fire_range as f64;
     Ok(SimulationReport {
-        simulated_spins: evaluated, warmup_spins: config.warmup, picks_per_spin: config.picks,
+        simulated_spins: evaluated, warmup_spins: config.warmup, window_size: config.window_size, picks_per_spin: config.picks,
         fire_count_min: config.fire_min, fire_count_max: config.fire_max, seed: actual_seed,
         winner_hits: hits, winner_hit_rate: hits as f64/evaluated as f64,
         winner_hit_wilson_low: lo, winner_hit_wilson_high: hi,
@@ -313,7 +323,7 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
 mod simulation_tests {
     use super::*;
     #[test] fn thousand_spin_simulation_is_reproducible_and_bounded() {
-        let cfg = SimulationConfig { spins: 1_000, picks: 5, fire_min: 2, fire_max: 3, seed: 42, warmup: 100 };
+        let cfg = SimulationConfig { spins: 1_000, picks: 5, fire_min: 2, fire_max: 3, seed: 42, warmup: 100, window_size: 100 };
         let a = simulate(&cfg).unwrap();
         let b = simulate(&cfg).unwrap();
         assert_eq!(a.winner_hits, b.winner_hits);
@@ -321,12 +331,13 @@ mod simulation_tests {
         assert_eq!(a.simulated_spins, 1_000);
         assert!((0.0..=1.0).contains(&a.winner_hit_rate));
         assert!((0.0..=1.0).contains(&a.fire_hit_rate));
-        assert_eq!(a.observed_wheel_counts.iter().sum::<u64>(), 1_100);
+        assert_eq!(a.observed_wheel_counts.iter().sum::<u64>(), 100);
+        assert_eq!(a.window_size, 100);
     }
     #[test] fn simulation_rejects_invalid_configuration() {
         assert_eq!(simulate(&SimulationConfig { spins:0, ..Default::default() }).unwrap_err(),"invalid_simulation_spin_count");
     }
 }
 impl Default for SimulationConfig {
-    fn default() -> Self { Self { spins:default_sim_spins(), picks:default_pick_count(), fire_min:default_fire_min(), fire_max:default_fire_max(), seed:default_seed(), warmup:default_warmup() } }
+    fn default() -> Self { Self { spins:default_sim_spins(), picks:default_pick_count(), fire_min:default_fire_min(), fire_max:default_fire_max(), seed:default_seed(), warmup:default_warmup(), window_size:default_window_size() } }
 }

@@ -40,6 +40,7 @@ fun MegaFireScreen() {
     var simulation by remember { mutableStateOf<JSONObject?>(null) }
     var simulationStatus by remember { mutableStateOf("Sin ejecutar") }
     var simulationMatrix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var holdoutMatrix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
@@ -174,47 +175,60 @@ fun MegaFireScreen() {
                 Button(onClick = {
                     try {
                         val rows = mutableListOf<JSONObject>()
+                        val holdoutRows = mutableListOf<JSONObject>()
+                        val devSeeds = listOf(20270101L, 20270102L, 20270103L)
+                        val holdoutSeeds = listOf(20270201L, 20270202L, 20270203L)
                         for (window in listOf(25, 50, 100, 250, 500)) {
                             for (picks in listOf(1, 3, 5, 7, 10)) {
-                                var totalHits = 0
-                                var totalFireHits = 0
-                                var winnerBaseline = 0.0
-                                var fireBaseline = 0.0
-                                for (seed in listOf(20270101L, 20270102L, 20270103L)) {
-                                    val config = JSONObject().apply {
-                                        put("spins", 1000); put("warmup", 100); put("picks", picks)
-                                        put("fire_min", 2); put("fire_max", 3)
-                                        put("seed", seed); put("window_size", window)
+                                fun evaluate(seeds: List<Long>): JSONObject {
+                                    var totalHits = 0
+                                    var totalFireHits = 0
+                                    var winnerBaseline = 0.0
+                                    var fireBaseline = 0.0
+                                    for (seed in seeds) {
+                                        val config = JSONObject().apply {
+                                            put("spins", 1000); put("warmup", 100); put("picks", picks)
+                                            put("fire_min", 2); put("fire_max", 3)
+                                            put("seed", seed); put("window_size", window)
+                                        }
+                                        val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
+                                        if (result.has("error")) throw IllegalStateException(result.optString("error"))
+                                        totalHits += result.optInt("winner_hits")
+                                        totalFireHits += result.optInt("fire_hits")
+                                        winnerBaseline = result.optDouble("random_winner_baseline")
+                                        fireBaseline = result.optDouble("random_fire_baseline")
                                     }
-                                    val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
-                                    if (result.has("error")) throw IllegalStateException(result.optString("error"))
-                                    totalHits += result.optInt("winner_hits")
-                                    totalFireHits += result.optInt("fire_hits")
-                                    winnerBaseline = result.optDouble("random_winner_baseline")
-                                    fireBaseline = result.optDouble("random_fire_baseline")
+                                    return JSONObject().apply {
+                                        put("window_size", window); put("picks_per_spin", picks)
+                                        put("winner_hit_rate", totalHits / (seeds.size * 1000.0))
+                                        put("fire_hit_rate", totalFireHits / (seeds.size * 1000.0))
+                                        put("random_winner_baseline", winnerBaseline)
+                                        put("random_fire_baseline", fireBaseline)
+                                        put("winner_hits", totalHits); put("fire_hits", totalFireHits)
+                                    }
                                 }
-                                rows.add(JSONObject().apply {
-                                    put("window_size", window); put("picks_per_spin", picks)
-                                    put("winner_hit_rate", totalHits / 3000.0)
-                                    put("fire_hit_rate", totalFireHits / 3000.0)
-                                    put("random_winner_baseline", winnerBaseline)
-                                    put("random_fire_baseline", fireBaseline)
-                                    put("winner_hits", totalHits); put("fire_hits", totalFireHits)
-                                })
+                                rows.add(evaluate(devSeeds))
+                                holdoutRows.add(evaluate(holdoutSeeds))
                             }
                         }
                         simulationMatrix = rows
-                        simulationStatus = "Comparativa completada · 25 configuraciones · 3 semillas · 75.000 tiradas evaluadas"
+                        holdoutMatrix = holdoutRows
+                        simulationStatus = "Comparativa completada · desarrollo + holdout independiente · 150.000 tiradas evaluadas"
                     } catch (e: Exception) {
                         simulationStatus = "Error en comparativa: " + e.message
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Comparar 25 configuraciones") }
                 Text(simulationStatus)
                 if (simulationMatrix.isNotEmpty()) {
-                    Text("Comparativa agregada · 3 semillas independientes · 3.000 tiradas por configuración")
+                    Text("Desarrollo: 3 semillas · 3.000 tiradas/configuración. Holdout: otras 3 semillas nunca usadas para ajustar.")
                     Text("Ventana · Selección · Acierto ganador · Referencia aleatoria · Acierto Fire")
                     simulationMatrix.forEach { row ->
                         Text(row.optInt("window_size").toString() + " · " + row.optInt("picks_per_spin") + " · " + "%.1f".format(row.optDouble("winner_hit_rate") * 100) + "% · " + "%.1f".format(row.optDouble("random_winner_baseline") * 100) + "% · " + "%.1f".format(row.optDouble("fire_hit_rate") * 100) + "%")
+                    }
+                    Text("HOLDOUT INDEPENDIENTE · NO USAR PARA AJUSTAR")
+                    holdoutMatrix.forEach { row ->
+                        val lift = (row.optDouble("winner_hit_rate") - row.optDouble("random_winner_baseline")) * 100
+                        Text(row.optInt("window_size").toString() + " · " + row.optInt("picks_per_spin") + " · " + "%.1f".format(row.optDouble("winner_hit_rate") * 100) + "% · lift " + "%+.2f".format(lift) + " pp · Fire " + "%.1f".format(row.optDouble("fire_hit_rate") * 100) + "%")
                     }
                 }
                 simulation?.let { result ->

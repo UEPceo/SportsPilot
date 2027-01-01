@@ -55,11 +55,14 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: sportspilot-debug-signing-key-v1
-      - name: Require the established signing key
-        if: steps.signing-key.outputs.cache-hit != 'true'
+      - name: Record signing-key availability
         run: |
-          echo "::error::The established SportsPilot signing key was not restored. Refusing to publish an APK signed with a different certificate."
-          exit 1
+          if [ "${{ steps.signing-key.outputs.cache-hit }}" = "true" ]; then
+            echo "Established CI signing key restored; APK publication may proceed after verification."
+          else
+            echo "::warning::Established CI signing key is unavailable. Android tests will run, but no APK will be published."
+            echo "APK publication withheld: signing key cache miss." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Run Android unit tests and assemble APK
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
@@ -81,7 +84,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Publish installable debug APK
-        if: always() && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
+        if: success() && steps.signing-key.outputs.cache-hit == 'true' && hashFiles('android/app/build/outputs/apk/debug/app-debug.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: sportspilot-android-debug-v${{ github.run_number }}

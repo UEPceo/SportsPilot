@@ -264,7 +264,16 @@ fun MegaFireScreen() {
                         Triple(item.optInt("number"), item.optInt("count"), item.optDouble("observed_rate"))
                     }.sortedWith(compareByDescending<Triple<Int,Int,Double>> { it.second }.thenBy { it.first }).take(5)
                     Text("Candidatos por frecuencia histórica (no predicción): " + top.joinToString(" · ") { "${it.first}: ${it.second}" })
-                    Text("Selección predictiva validada: ninguna. No hay evidencia de que estos números aumenten la probabilidad del siguiente giro.")
+                    val edge = result.optJSONObject("edge_screen")
+                    if (edge != null) {
+                        val candidate = if (edge.isNull("candidate_number")) "ninguno" else edge.optInt("candidate_number").toString()
+                        Text("Filtro de ventaja estadística: " + edge.optString("status"))
+                        Text("Candidato congelado en descubrimiento: $candidate · muestra descubrimiento: ${edge.optInt("discovery_spins")} · holdout cronológico: ${edge.optInt("holdout_spins")}")
+                        Text("Holdout: ${edge.optInt("holdout_hits")} aciertos · tasa ${"%.2f".format(edge.optDouble("holdout_rate") * 100)}% · límite inferior Wilson 95% ${"%.2f".format(edge.optDouble("holdout_wilson_low") * 100)}%")
+                        Text("EV conservador del pleno 29:1: ${"%+.2f".format(edge.optDouble("conservative_straight_up_net_ev") * 100)}% · recomendación autorizada: no")
+                        Text(edge.optString("reason"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Selección predictiva validada: ninguna. No hay evidencia suficiente para apostar; el holdout histórico solo sirve para filtrar candidatos.")
                     Text(result.optString("note"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
             }

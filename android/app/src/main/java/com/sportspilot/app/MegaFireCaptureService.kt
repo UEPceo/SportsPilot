@@ -67,11 +67,11 @@ class MegaFireCaptureService : Service() {
     private val refresh = object : Runnable {
         override fun run() {
             val store = MegaFireStore(this@MegaFireCaptureService)
-            val top = store.topNumbers(3)
-            val spins = store.count()
-            overlay?.text = "MEGA FIRE · ${spins} tiradas\nFrecuencia observada: " +
-                top.joinToString("  ") { "${it.first} (${it.second})" } +
-                "\nOCR: $latestOcrLabel\nFrecuencia ≠ predicción"
+            val top = store.topNumbers(5)
+            val spins = store.latestSessionCount()
+            val candidates = if (top.isEmpty()) "Sin muestra confirmada" else
+                top.joinToString("  ") { "${it.first} (${it.second})" }
+            overlay?.text = "MEGA FIRE · $spins tiradas confirmadas\nCANDIDATOS OBSERVADOS: $candidates\nOCR: $latestOcrLabel\nNo son predicciones"
             handler.postDelayed(this, 2000)
         }
     }

@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .competitions import get_free_competition
+from sportspilot_research.competitions import get_free_competition
 
 
 BASE_URL = "https://api.football-data.org/v4"

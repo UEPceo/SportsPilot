@@ -127,3 +127,12 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - Added a JSONL archive loader and `sportspilot-retrospective-report` CLI. CI now downloads completed LaLiga seasons 2012-13 through 2025-26, builds the archive, runs the paired 1X2 Poisson diagnostic with a 48-hour embargo and 30% chronological holdout, and publishes the JSON report as an artifact.
 - Reported metrics remain probability-only (Brier, log loss, accuracy, top-label ECE and paired bootstrap intervals). No historical odds are present, so no market edge, CLV, ROI or profitability is inferred.
 - The CLI and CI run are newly added and remain unverified until the new workflow completes. The challenger remains research-only; no Android recommendation path or model registry approval is changed.
+
+
+## Multi-league data and model isolation (2027-01-01)
+- Generalized the Python football-data.org read-only client to route standings and match requests by explicit competition code; LaLiga `PD` remains the backwards-compatible default.
+- Competition codes are validated before URL construction. The existing sliding-window request budget remains enforced per client instance; callers should share one client per token to avoid accidental budget multiplication.
+- Recency-weighted Poisson prediction now carries the competition code in its model identity (`...:<CODE>`) so research outputs from separate leagues cannot silently share a model cohort identifier.
+- Initial candidates for adapter verification: `PD` (LaLiga), `PL` (Premier League), `BL1` (Bundesliga), `SA` (Serie A), `FL1` (Ligue 1), `DED` (Eredivisie). Code support does not assert free-tier entitlement or current API coverage; each competition must pass an authenticated read-only availability check before it is enabled in the app.
+- No cross-league training, parameter pooling, or recommendation activation is authorized by this change. Calibration and chronological holdout remain separate by competition and market.
+- Tests added for competition routing and malformed code rejection. Full CI is pending; no live provider coverage or multi-league APK integration is claimed.

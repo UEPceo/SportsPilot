@@ -102,3 +102,15 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - The challenger is isolated from the Android recommendation path and does not change the existing research baseline or ModelRegistry approval state.
 - Deterministic unit tests cover probability normalization, temporal filtering, venue-history requirements, hyperparameter validation and sensitivity to half-life. These tests are added but not yet CI-verified.
 - No walk-forward comparison, calibration, CLV or prospective OOS evidence has been produced. The challenger must not be used to create betting recommendations until those gates are passed.
+
+## Paired Poisson challenger evaluation (2027-01-01)
+- Added a paired chronological holdout evaluator that compares the existing venue Poisson baseline and recency-weighted challenger on the exact same fixtures and information sets.
+- Reports multiclass Brier, log loss, accuracy and top-label ECE, plus deterministic paired-bootstrap 95% intervals for challenger-minus-baseline deltas.
+- Forecast history is restricted to completed matches with provider `lastUpdated` no later than the target kickoff; records without result-availability timestamps are excluded.
+- Hyperparameters are fixed inputs, not optimized on the holdout. The report is explicitly probability-only; it does not establish market edge, CLV or profitability.
+- Unit tests cover common-sample alignment, chronological holdout, availability filtering and minimum-sample fail-closed behavior. CI is pending.
+
+## CI findings for match alert and research additions (2027-01-01)
+- Rust formatting, Clippy and tests passed in runs 53129490513 and 53129494874.
+- Python Ruff failed only on import ordering in `test_recency_weighted_poisson.py`; corrected in commit 67103fe. The subsequent paired evaluator and its tests were added after that run and require fresh CI.
+- Android CI correctly failed closed because the established debug signing-key cache was absent (`sportspilot-debug-signing-key-v1`). No APK was built or published. The signing key used for the earlier installed APK has not been recovered; a newly generated key must not be presented as an in-place update.

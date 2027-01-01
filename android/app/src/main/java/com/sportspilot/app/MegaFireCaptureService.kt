@@ -35,6 +35,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.regex.Pattern
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
@@ -153,7 +154,6 @@ class MegaFireCaptureService : Service() {
         val bitmap = try {
             val plane = image.planes[0]
             val rowStride = plane.rowStride
-            val pixelStride = plane.pixelStride
             val buffer = plane.buffer
             val rowBytes = frameWidth * 4
             val packed = ByteBuffer.allocateDirect(frameHeight * rowBytes)
@@ -188,7 +188,7 @@ class MegaFireCaptureService : Service() {
             try {
                 recognizer.process(InputImage.fromBitmap(bitmap, 0))
                     .addOnSuccessListener { result ->
-                        val candidate = findResultCandidate(result.text)
+                        val candidate = findResultCandidate(result)
                         if (candidate != null) {
                             val (number, confidence, label) = candidate
                             val timestamp = System.currentTimeMillis()
@@ -241,16 +241,19 @@ class MegaFireCaptureService : Service() {
         }
     }
 
-    private fun findResultCandidate(text: String): Triple<Int, Float, String>? {
+    private fun findResultCandidate(text: Text): Triple<Int, Float, String>? {
         val keyword = Regex("(?i)(últim[oa]|resultado|número ganador|ganador|last\\s+number|winning\\s+number|last\\s+result)")
         val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
-        for (line in text.lines()) {
-            if (!keyword.containsMatchIn(line)) continue
-            val matcher = numberPattern.matcher(line)
+        for (line in text.textBlocks.flatMap { it.lines }) {
+            if (!keyword.containsMatchIn(line.text)) continue
+            val matcher = numberPattern.matcher(line.text)
             val values = mutableListOf<Int>()
             while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(values::add)
             val distinct = values.distinct()
-            if (distinct.size == 1) return Triple(distinct.first(), 0.75f, line.trim())
+            if (distinct.size == 1) {
+                val confidence = line.confidence.coerceIn(0f, 1f)
+                return Triple(distinct.first(), if (confidence > 0f) confidence else 0.5f, line.text.trim())
+            }
         }
         return null
     }

@@ -68,3 +68,11 @@ The Rust analysis now performs a chronological 50/50 discovery/holdout split ove
 This is deliberately not a bet recommendation. A chronological split within a recorded history is vulnerable to session changes, repeated analysis and non-stationarity. Even a positive holdout screen remains `candidate_requires_prospective_replication`, with `actionable=false`. Before any recommendation can be enabled, the frozen candidate must pass a pre-registered prospective replication on later untouched spins from the same verified table/game configuration, with a complete and official Fire-feature payout model and positive conservative net EV after all costs. Otherwise the engine returns `no_bet_insufficient_evidence`.
 
 The UI displays the frozen candidate, discovery/holdout sample sizes, holdout hit rate, Wilson lower bound, conservative base-game EV and explicit non-actionable status. It does not convert the historically hottest number into a suggested bet.
+
+
+## Data integrity hardening (SQLite v3)
+- Manual entries now carry an explicit manual-session identifier. The operator can start a new session; analysis and overlay leaders remain scoped to the latest session.
+- SQLite v3 adds `fire_confirmed` independently from winner confirmation. An OCR frame with no Fire numbers detected is retained as unknown Fire evidence, not silently counted as a confirmed zero-Fire observation.
+- Fire OCR values can be reviewed and corrected before the operator confirms the winning pocket. The Rust analysis counts Fire observations only when this independent evidence flag is true.
+- Migration v2→v3 defaults historical Fire evidence to unverified because prior schema versions did not preserve whether an empty Fire list meant “none” or “not detected”. Winner history is preserved.
+- Instrumentation coverage verifies v2→v3 migration, preservation of old spins, the new Fire evidence flag, and session-scoped export.

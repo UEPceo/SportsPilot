@@ -13,12 +13,13 @@ This feature is scoped to the Mega Fire Blaze Roulette table at Bwin. It is an o
 - On-device ML Kit OCR is tuned to the supplied Bwin screenshots: it reads the bottom horizontal history strip (leftmost item = newest settled result, then older results left-to-right) and the large Fire reveal glyphs in the upper central video panel. It uses normalized screen regions and element bounding boxes rather than generic text labels. The newest result, ordered history signature and Fire candidates are exposed for operator confirmation.
 - Optional system overlay refreshes the confirmed frequency leaders and current OCR candidate, with a clear non-prediction warning.
 - Manual result entry and Fire-number entry remain available for validated data collection.
+- Deterministic 1,000-spin null simulation exposed through Rust/JNI and the Android Mega Fire screen. It generates uniform independent winning pockets, samples 2–3 Fire numbers per spin without replacement, uses a 100-spin warm-up, then evaluates a five-number historical-frequency selection using only prior outcomes. It reports winner hit rate, Wilson 95% interval, exact random-selection baseline, Fire coverage rate and its exact random baseline. Seed is fixed for reproducibility.
 
 ## Statistical interpretation
 
 For a fair 37-pocket wheel, each pocket has probability 1/37 on every spin. Historical frequency rankings do not alter the next-spin probability. A chi-square p-value is exploratory: repeated rolling-window tests require multiplicity correction, and any claimed wheel bias requires a pre-registered hypothesis, a sufficiently large independent sample, and prospective/out-of-sample validation.
 
-The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (approximately -18.92%). Do not use this as the full Mega Fire game EV: the Fire feature and its bonus payout distribution must be modelled separately from the base wheel.
+The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (approximately -18.92%). The simulation's 2–3 Fire numbers per spin are a configurable test assumption inferred from the sample screenshots, not an asserted Bwin rule; the exact Fire generation and payout model still need official game rules. Do not use this as the full Mega Fire game EV: the Fire feature and its bonus payout distribution must be modelled separately from the base wheel.
 
 ## Known gaps / acceptance gates
 
@@ -28,6 +29,7 @@ The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (ap
 - Recording/overlay must be validated on the target Samsung device and against Bwin's actual in-app/browser rendering. Protected surfaces may appear black or be omitted by Android.
 - The MP4 currently resides in SportsPilot's app-private external files directory. Export/share UX is a follow-up.
 - No number is labelled as having an increased future probability based on a hot/cold streak.
+- The 1,000-spin simulation is a synthetic null benchmark, not a real-world predictive validation. It cannot establish a betting edge; its purpose is regression testing and measuring whether a historical-frequency heuristic beats its random baseline under a fair-wheel null.
 
 ## Android permissions and lifecycle
 

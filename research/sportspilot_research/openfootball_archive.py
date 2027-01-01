@@ -58,7 +58,12 @@ def _match_id(season: str, round_no: int, kickoff: datetime,
     return int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big") & 0x7FFFFFFFFFFFFFFF or 1
 
 
-def parse_season(text: str, season: str) -> list[dict[str, object]]:
+def parse_season(
+    text: str,
+    season: str,
+    *,
+    invalid_date_headers: list[str] | None = None,
+) -> list[dict[str, object]]:
     start_year = int(season[:4])
     current_year = start_year
     previous_month = 0
@@ -84,7 +89,12 @@ def parse_season(text: str, season: str) -> list[dict[str, object]]:
             elif previous_month and month < previous_month:
                 current_year += 1
             previous_month = month
-            current_date = date(current_year, month, int(date_match.group("day")))
+            try:
+                current_date = date(current_year, month, int(date_match.group("day")))
+            except ValueError:
+                current_date = None
+                if invalid_date_headers is not None:
+                    invalid_date_headers.append(f"{season}: {stripped}")
             continue
         if current_date is None or matchday is None:
             continue
@@ -128,18 +138,23 @@ def fetch_season(season: str, timeout: float = 20.0) -> str:
         return response.read().decode("utf-8")
 
 
-def build_archive(seasons: tuple[str, ...] = SEASONS) -> tuple[list[dict[str, object]], dict[str, int]]:
+def build_archive(
+    seasons: tuple[str, ...] = SEASONS,
+) -> tuple[list[dict[str, object]], dict[str, int], list[str]]:
     all_rows: list[dict[str, object]] = []
     counts: dict[str, int] = {}
+    invalid_date_headers: list[str] = []
     for season in seasons:
-        parsed = parse_season(fetch_season(season), season)
+        parsed = parse_season(
+            fetch_season(season), season, invalid_date_headers=invalid_date_headers
+        )
         counts[season] = len(parsed)
         all_rows.extend(parsed)
     all_rows.sort(key=lambda row: (str(row["utc_date"]), int(row["match_id"])))
     ids = [int(row["match_id"]) for row in all_rows]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate match IDs across seasons")
-    return all_rows, counts
+    return all_rows, counts, invalid_date_headers
 
 
 def main() -> int:
@@ -156,7 +171,7 @@ def main() -> int:
     if start > end:
         parser.error("--from-season must not be after --to-season")
 
-    rows, counts = build_archive(SEASONS[start:end + 1])
+    rows, counts, invalid_date_headers = build_archive(SEASONS[start:end + 1])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix(args.output.suffix + ".tmp")
     with temporary.open("w", encoding="utf-8", newline="\n") as target:
@@ -168,6 +183,7 @@ def main() -> int:
         "output": str(args.output),
         "total_matches": len(rows),
         "matches_by_season": counts,
+        "invalid_date_headers_skipped": invalid_date_headers,
         "source": "openfootball/espana",
         "license": "CC0-1.0",
         "availability_timestamp": "missing_upstream; last_updated=null",

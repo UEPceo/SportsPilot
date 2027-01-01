@@ -88,6 +88,8 @@ def predict_1x2_recency_weighted(
     cutoff = decision_at.astimezone(UTC)
     history: list[tuple[MatchResult, float]] = []
     for match in matches:
+        if match.competition_code != competition_code:
+            continue
         if not match.finished or match.utc_date >= cutoff:
             continue
         if None in (match.home_team_id, match.away_team_id, match.home_goals, match.away_goals):

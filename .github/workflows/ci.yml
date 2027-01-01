@@ -72,19 +72,31 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018"
       - run: cargo install cargo-ndk --locked
+      - name: Prepare stable development signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=SportsPilot Android,O=SportsPilot,C=ES"
+          fi
       - name: Restore stable development signing key
         id: signing-key
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: sportspilot-debug-signing-key-v1
+          key: sportspilot-debug-signing-key-v2
       - name: Record signing-key availability
         run: |
           if [ "${{ steps.signing-key.outputs.cache-hit }}" = "true" ]; then
-            echo "Established CI signing key restored; APK publication may proceed after verification."
+            echo "Stable signing key restored from CI cache."
           else
-            echo "::warning::Established CI signing key is unavailable. Android tests will run, but no APK will be published."
-            echo "APK publication withheld: signing key cache miss." >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::New stable signing key generated; artifact withheld until a subsequent run confirms cache restoration."
+            echo "Signing key initialized; APK publication waits for cache-hit verification." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Run Android unit tests and assemble APK
         env:

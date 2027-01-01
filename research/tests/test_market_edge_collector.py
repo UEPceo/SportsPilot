@@ -133,6 +133,8 @@ def test_odds_api_requires_free_quota_probe_and_preserves_reserve(monkeypatch):
     assert raw == b"[]"
     assert headers["x-requests-last"] == "1"
     assert status == 200
+    assert "regions=eu" in seen[1].full_url
+    assert "bookmakers=pinnacle" not in seen[1].full_url
     assert client.remaining_credits == 50
     assert "secret-test-key" not in seen[0].full_url
     assert seen[0].get_header("X-api-key") == "secret-test-key"

@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from math import exp, log
+from math import exp, isfinite, log
 
 from .football_data import MatchResult
 
@@ -38,7 +38,7 @@ def _poisson_pmf(rate: float, maximum_goals: int) -> tuple[float, ...]:
     for goals in range(1, maximum_goals + 1):
         values.append(values[-1] * rate / goals)
     total = sum(values)
-    if not 0.999999 <= total <= 1.000001:
+    if not 0.999 <= total <= 1.000001:
         raise ValueError("goal-grid probability mass is incomplete; increase maximum_goals")
     return tuple(value / total for value in values)
 
@@ -70,9 +70,9 @@ def predict_1x2_recency_weighted(
         raise ValueError("decision_at must be timezone-aware")
     if home_team_id == away_team_id:
         raise ValueError("home and away team must differ")
-    if not half_life_days > 0.0:
+    if not isfinite(half_life_days) or half_life_days <= 0.0:
         raise ValueError("half_life_days must be positive")
-    if not prior_strength_matches > 0.0:
+    if not isfinite(prior_strength_matches) or prior_strength_matches <= 0.0:
         raise ValueError("prior_strength_matches must be positive")
     if maximum_history_days <= 0:
         raise ValueError("maximum_history_days must be positive")

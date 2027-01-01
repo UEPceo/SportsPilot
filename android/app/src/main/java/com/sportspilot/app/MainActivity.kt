@@ -227,7 +227,7 @@ private data class ResearchFixtureRow(
     val away: String,
     val kickoffAtMs: Long,
     val estimate: FootballDataMatchEstimate?,
-    val evaluation: ReferenceEventEvaluation? = null
+    val evaluation: ReferenceConsensusEvaluation? = null
 )
 
 @Composable
@@ -235,19 +235,21 @@ private fun FootballResearchScanCard() {
     val context = LocalContext.current
     val database = remember { SportsPilotDatabase.get(context) }
     val scope = rememberCoroutineScope()
+    var selectedCompetition by remember { mutableStateOf(FootballCompetitionRegistry.priority.first()) }
     var rows by remember { mutableStateOf(emptyList<ResearchFixtureRow>()) }
     var scannedAt by remember { mutableStateOf(0L) }
     var fixtureCount by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
-    var referenceStatus by remember { mutableStateOf("Consulta de Pinnacle manual: consume 1 crédito.") }
+    var referenceStatus by remember { mutableStateOf("Selecciona una liga y consulta manualmente sus cuotas de referencia.") }
     var quotaStatus by remember { mutableStateOf("") }
 
-    suspend fun loadFixtures(now: Long): Pair<List<ResearchFixtureRow>, Int> =
+    suspend fun loadFixtures(now: Long, competition: FootballCompetition): Pair<List<ResearchFixtureRow>, Int> =
         withContext(Dispatchers.IO) {
-            val fixtures = database.dao().fixturesForSport("soccer_spain_la_liga")
+            val fixtures = database.dao().fixturesForSport(competition.sportId)
             val upcoming = fixtures.mapNotNull { fixture ->
                 val json = runCatching { org.json.JSONObject(fixture.rawJson) }.getOrNull()
                     ?: return@mapNotNull null
+                if (json.optString("competition") != competition.code) return@mapNotNull null
                 val status = json.optString("status").uppercase()
                 if (status !in setOf("SCHEDULED", "TIMED")) return@mapNotNull null
                 val kickoff = runCatching {
@@ -259,16 +261,18 @@ private fun FootballResearchScanCard() {
                     json.optString("homeTeam").ifBlank { "Local" },
                     json.optString("awayTeam").ifBlank { "Visitante" },
                     kickoff,
-                    FootballDataFeatureEngine.estimateFromRecords(fixtures, fixture.fixtureId, now)
+                    FootballDataFeatureEngine.estimateFromRecords(
+                        fixtures, fixture.fixtureId, now, competitionCode = competition.code
+                    )
                 )
             }.sortedBy { it.kickoffAtMs }.take(12)
             upcoming to fixtures.size
         }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(selectedCompetition.code) {
         while (true) {
             val now = System.currentTimeMillis()
-            val loaded = loadFixtures(now)
+            val loaded = loadFixtures(now, selectedCompetition)
             rows = loaded.first
             fixtureCount = loaded.second
             scannedAt = now
@@ -278,40 +282,52 @@ private fun FootballResearchScanCard() {
 
     Card {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Escáner de oportunidades · LaLiga", style = MaterialTheme.typography.titleMedium)
+            Text("Escáner multi-liga · probabilidades y cuotas de referencia", style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth().then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FootballCompetitionRegistry.priority.forEach { competition ->
+                    androidx.compose.material3.FilterChip(
+                        selected = selectedCompetition.code == competition.code,
+                        onClick = { selectedCompetition = competition },
+                        label = { Text(competition.code) }
+                    )
+                }
+            }
             Text(
-                "El baseline Poisson compara resultados previos con el mercado Pinnacle sin margen. Los candidatos son investigación: Pinnacle no es una cuota ejecutable y este modelo aún no está aprobado.",
+                "${selectedCompetition.name} · football-data.org + The Odds API EU. Se comparan probabilidades Poisson de investigación con consenso sin margen de bookmakers. No es una cuota Bwin ejecutable ni una recomendación aprobada.",
                 style = MaterialTheme.typography.bodySmall
             )
-            Text("Fixtures almacenados: $fixtureCount · próximos partidos: ${rows.size}")
+            Text("Fixtures ${selectedCompetition.name}: $fixtureCount · próximos partidos: ${rows.size}")
             Button(
-                enabled = !busy && rows.isNotEmpty() && runCatching { OddsApiCredentialStore.load(context) }.getOrNull().isNullOrBlank().not(),
+                enabled = !busy && rows.isNotEmpty() &&
+                    !runCatching { OddsApiCredentialStore.load(context) }.getOrNull().isNullOrBlank(),
                 onClick = {
                     scope.launch {
                         busy = true
-                        referenceStatus = "Actualizando catálogo gratuito y consultando Pinnacle…"
+                        referenceStatus = "Consultando cuotas europeas de ${selectedCompetition.name}…"
                         try {
                             val key = OddsApiCredentialStore.load(context)
                                 ?: error("Guarda primero la API key de The Odds API en Ajustes → Conexiones.")
                             val client = TheOddsApiClient(key)
                             client.getSports()
-                            val events = client.fetchPinnacleMarkets("soccer_spain_la_liga")
+                            val events = client.fetchEuropeanReferenceMarkets(selectedCompetition.oddsSportKey)
                             val now = System.currentTimeMillis()
                             val evaluated = rows.map { row ->
-                                val matches = events.mapNotNull { event ->
-                                    val result = ReferenceOpportunityEngine.evaluate(
-                                        row.estimate, event, row.kickoffAtMs, now
-                                    )
-                                    if (result.matched) result else null
-                                }
-                                row.copy(evaluation = matches.singleOrNull()
-                                    ?: if (matches.size > 1) ReferenceEventEvaluation(
-                                        "", false, "ambiguous_provider_event_match", emptyList()
-                                    ) else null)
+                                val result = ReferenceConsensusEngine.evaluate(
+                                    row.estimate, events, row.kickoffAtMs, now
+                                )
+                                row.copy(evaluation = result)
                             }
                             rows = evaluated
-                            referenceStatus = "Pinnacle: ${events.size} eventos recibidos · ${evaluated.count { it.evaluation?.matched == true }} partidos emparejados · candidatos preliminares: ${evaluated.sumOf { row -> row.evaluation?.opportunities?.count { it.status == "research_candidate" } ?: 0 }}"
-                            quotaStatus = "Consulta realizada. Coste estimado: 1 crédito. Revisa la cuota restante en Ajustes → Conexiones."
+                            val matched = evaluated.count { it.evaluation?.matched == true }
+                            val sources = evaluated.flatMap { it.evaluation?.sourceNames.orEmpty() }.distinct().size
+                            val candidates = evaluated.sumOf { row ->
+                                row.evaluation?.opportunities?.count { it.status == "research_candidate" } ?: 0
+                            }
+                            referenceStatus = "${selectedCompetition.name}: ${events.size} mercados por bookmaker · $matched partidos con consenso válido · $sources bookmakers distintos · $candidates discrepancias preliminares."
+                            quotaStatus = "Coste estimado: 1 crédito por liga/mercado/región. Sin sondeo automático; conserva la reserva de créditos configurada."
                         } catch (error: Exception) {
                             referenceStatus = error.message ?: "No se pudo completar el análisis de referencias."
                         } finally {
@@ -320,27 +336,24 @@ private fun FootballResearchScanCard() {
                     }
                 }
             ) {
-                if (busy) CircularProgressIndicator() else Text("Analizar valor con Pinnacle · 1 crédito")
+                if (busy) CircularProgressIndicator() else Text("Analizar cuotas EU · 1 crédito")
             }
             Text(referenceStatus, style = MaterialTheme.typography.bodySmall)
             if (quotaStatus.isNotBlank()) Text(quotaStatus, style = MaterialTheme.typography.labelSmall)
             if (rows.isEmpty()) {
                 Text(
-                    "Sin partidos futuros disponibles. Actualiza football-data.org en Ajustes → Conexiones.",
+                    "Sin partidos futuros almacenados para ${selectedCompetition.name}. Abre Ajustes → Conexiones y actualiza las competiciones.",
                     style = MaterialTheme.typography.bodySmall
                 )
             } else {
                 rows.forEach { row ->
                     androidx.compose.material3.HorizontalDivider()
                     Text("${row.home} – ${row.away}", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        java.time.Instant.ofEpochMilli(row.kickoffAtMs).toString(),
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    Text(java.time.Instant.ofEpochMilli(row.kickoffAtMs).toString(), style = MaterialTheme.typography.labelSmall)
                     val estimate = row.estimate
                     if (estimate == null) {
                         Text(
-                            "No evaluable: historial previo insuficiente para estimar probabilidades.",
+                            "No evaluable: historial previo insuficiente o no pertenece a esta competición.",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -351,23 +364,27 @@ private fun FootballResearchScanCard() {
                             MetricValue("2 · Visitante", "%.1f%%".format(java.util.Locale.US, estimate.awayProbability * 100.0))
                         }
                         Text(
-                            "Muestra: ${estimate.trainingMatches} partidos · local ${estimate.homeVenueMatches} · visitante ${estimate.awayVenueMatches}",
+                            "Modelo ${estimate.modelId} · muestra ${estimate.trainingMatches} partidos",
                             style = MaterialTheme.typography.labelSmall
                         )
                         val evaluation = row.evaluation
                         if (evaluation == null) {
-                            Text("Pendiente de comparar con Pinnacle.", style = MaterialTheme.typography.bodySmall)
+                            Text("Pendiente de consulta de mercado.", style = MaterialTheme.typography.bodySmall)
                         } else if (!evaluation.matched) {
-                            Text("Referencia rechazada: ${evaluation.reason}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text("Referencia no válida: ${evaluation.reason}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         } else {
+                            Text(
+                                "Consenso: ${evaluation.sourceCount} bookmakers (${evaluation.sourceNames.joinToString()})",
+                                style = MaterialTheme.typography.labelSmall
+                            )
                             evaluation.opportunities.forEach { opportunity ->
                                 val candidate = opportunity.status == "research_candidate"
                                 Text(
-                                    "${opportunity.selection}: modelo ${"%.1f".format(java.util.Locale.US, opportunity.modelProbability * 100.0)}% · mercado justo ${"%.1f".format(java.util.Locale.US, opportunity.marketFairProbability * 100.0)}% · Pinnacle ${"%.2f".format(java.util.Locale.US, opportunity.referenceOdds)}",
+                                    "${opportunity.selection}: modelo ${"%.1f".format(java.util.Locale.US, opportunity.modelProbability * 100.0)}% · mercado justo ${"%.1f".format(java.util.Locale.US, opportunity.marketFairProbability * 100.0)}% · mejor cuota referencia ${"%.2f".format(java.util.Locale.US, opportunity.referenceOdds)}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
                                 Text(
-                                    "Edge ${"%+.2f".format(java.util.Locale.US, opportunity.edge * 100.0)} pp · EV indicativo ${"%+.2f".format(java.util.Locale.US, opportunity.referenceEv * 100.0)}% · ${if (candidate) "candidato de investigación" else "sin valor suficiente"}",
+                                    "Diferencia ${"%+.2f".format(java.util.Locale.US, opportunity.edge * 100.0)} pp · EV indicativo a mejor referencia ${"%+.2f".format(java.util.Locale.US, opportunity.referenceEv * 100.0)}% · ${if (candidate) "discrepancia de investigación" else "sin discrepancia suficiente"}",
                                     color = if (candidate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -376,11 +393,9 @@ private fun FootballResearchScanCard() {
                     }
                 }
             }
-            if (scannedAt > 0L) {
-                Text("Último análisis local: ${java.time.Instant.ofEpochMilli(scannedAt)}", style = MaterialTheme.typography.labelSmall)
-            }
+            if (scannedAt > 0L) Text("Último análisis local: ${java.time.Instant.ofEpochMilli(scannedAt)}", style = MaterialTheme.typography.labelSmall)
             Text(
-                "Estos EV son indicativos sobre precios Pinnacle, no netos ni ejecutables. No generan recomendaciones LIVE ni stakes hasta validar modelo y cuota autorizada de ejecución.",
+                "El consenso procede de varias casas dentro de un único agregador; no equivale a dos proveedores de datos independientes. El EV usa la mejor cuota de referencia, no Bwin. Sin cuota Bwin autorizada, timestamp fiable y modelo aprobado no se emiten recomendaciones LIVE.",
                 color = MaterialTheme.colorScheme.secondary,
                 style = MaterialTheme.typography.bodySmall
             )

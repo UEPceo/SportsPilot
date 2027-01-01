@@ -12,6 +12,7 @@ dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11", "scikit-learn>=1.4"
 [project.scripts]
 sportspilot-edge-report = "sportspilot_research.edge_report:main"
 sportspilot-walk-forward-report = "sportspilot_research.walk_forward:main"
+sportspilot-retrospective-report = "sportspilot_research.retrospective_report:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]

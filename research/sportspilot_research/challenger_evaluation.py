@@ -137,6 +137,8 @@ def compare_poisson_challengers(
     missing = 0
     insufficient = 0
     for target in ordered:
+        if target.competition_code != competition_code:
+            continue
         if not target.finished:
             continue
         if target.home_team_id is None or target.away_team_id is None:
@@ -147,6 +149,7 @@ def compare_poisson_challengers(
         history = [
             row for row in ordered
             if row.match_id != target.match_id
+            and row.competition_code == competition_code
             and row.finished
             and row.utc_date < target.utc_date
             and row.last_updated is not None

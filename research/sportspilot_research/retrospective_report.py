@@ -47,6 +47,7 @@ def load_archive(path: Path) -> list[MatchResult]:
                         home_goals=row.get("home_goals"),
                         away_goals=row.get("away_goals"),
                         last_updated=_parse_timestamp(row.get("last_updated")),
+                        competition_code=str(row.get("competition_code", "PD")).upper(),
                     )
                 )
             except (KeyError, TypeError, ValueError) as exc:

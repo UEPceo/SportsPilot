@@ -148,7 +148,6 @@ class MegaFireCaptureService : Service() {
             ) ?: throw IllegalStateException("virtual_display_creation_failed")
 
             showOverlay()
-            saveStartupError("")
         } catch (failure: Throwable) {
             Log.e(TAG, "Mega Fire capture startup failed", failure)
             saveStartupError("inicio: ${failure.javaClass.simpleName}: ${failure.message}")

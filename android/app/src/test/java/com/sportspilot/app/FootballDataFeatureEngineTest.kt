@@ -83,3 +83,34 @@ class FootballDataFeatureEngineTest {
         assertNull(FootballDataFeatureEngine.estimateFromRecords(rows, "football-data:99", asOf))
     }
 }
+
+    @Test fun neverPoolsFinishedHistoryFromAnotherCompetition() {
+        val pdHistory = listOf(
+            match(1, "2026-11-01T15:00:00Z", 1, 3, 3, 0),
+            match(2, "2026-11-08T15:00:00Z", 1, 4, 2, 1),
+            match(3, "2026-11-02T15:00:00Z", 5, 2, 1, 0),
+            match(4, "2026-11-09T15:00:00Z", 6, 2, 0, 1)
+        )
+        val plRows = pdHistory.mapIndexed { index, row ->
+            val raw = org.json.JSONObject(row.rawJson).put("competition", "PL").toString()
+            row.copy(
+                fixtureId = "football-data:PL:${index + 1}",
+                sportId = "soccer_epl",
+                rawJson = raw
+            )
+        }
+        val plTarget = FixtureRecord(
+            fixtureId = "football-data:PL:99",
+            sportId = "soccer_epl",
+            lastSeenAtMs = asOf,
+            rawJson = """{"provider":"football-data.org","competition":"PL","utcDate":"2027-01-03T20:00:00Z","status":"SCHEDULED","homeTeamId":1,"awayTeamId":2,"homeTeam":"Home","awayTeam":"Away","homeGoals":null,"awayGoals":null}"""
+        )
+        val result = FootballDataFeatureEngine.estimateFromRecords(
+            plRows + pdHistory + plTarget, plTarget.fixtureId, asOf, competitionCode = "PL"
+        )
+        assertNotNull(result)
+        result!!
+        assertEquals("PL", result.competitionCode)
+        assertEquals("football_data_poisson_context_research_v2:PL", result.modelId)
+        assertEquals(4, result.trainingMatches)
+    }

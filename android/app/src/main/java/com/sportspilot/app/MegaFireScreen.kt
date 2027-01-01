@@ -39,6 +39,7 @@ fun MegaFireScreen() {
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var simulation by remember { mutableStateOf<JSONObject?>(null) }
     var simulationStatus by remember { mutableStateOf("Sin ejecutar") }
+    var simulationMatrix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
@@ -160,7 +161,7 @@ fun MegaFireScreen() {
                     try {
                         val config = JSONObject().apply {
                             put("spins", 1000); put("warmup", 100); put("picks", 5)
-                            put("fire_min", 2); put("fire_max", 3); put("seed", 20270101L)
+                            put("fire_min", 2); put("fire_max", 3); put("seed", 20270101L); put("window_size", 100)
                         }
                         val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
                         if (result.has("error")) throw IllegalStateException(result.optString("error"))
@@ -170,7 +171,35 @@ fun MegaFireScreen() {
                         simulationStatus = "Error de simulación: ${e.message}"
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Ejecutar 1.000 tiradas") }
+                Button(onClick = {
+                    try {
+                        val rows = mutableListOf<JSONObject>()
+                        for (window in listOf(25, 50, 100, 250, 500)) {
+                            for (picks in listOf(1, 3, 5, 7, 10)) {
+                                val config = JSONObject().apply {
+                                    put("spins", 1000); put("warmup", 100); put("picks", picks)
+                                    put("fire_min", 2); put("fire_max", 3)
+                                    put("seed", 20270101L); put("window_size", window)
+                                }
+                                val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
+                                if (result.has("error")) throw IllegalStateException(result.optString("error"))
+                                rows.add(result)
+                            }
+                        }
+                        simulationMatrix = rows
+                        simulationStatus = "Comparativa completada · 25 configuraciones · 25.000 tiradas evaluadas"
+                    } catch (e: Exception) {
+                        simulationStatus = "Error en comparativa: " + e.message
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Comparar 25 configuraciones") }
                 Text(simulationStatus)
+                if (simulationMatrix.isNotEmpty()) {
+                    Text("Comparativa fuera de entrenamiento · 1.000 tiradas por configuración")
+                    Text("Ventana · Selección · Acierto ganador · Referencia aleatoria · Acierto Fire")
+                    simulationMatrix.forEach { row ->
+                        Text(row.optInt("window_size").toString() + " · " + row.optInt("picks_per_spin") + " · " + "%.1f".format(row.optDouble("winner_hit_rate") * 100) + "% · " + "%.1f".format(row.optDouble("random_winner_baseline") * 100) + "% · " + "%.1f".format(row.optDouble("fire_hit_rate") * 100) + "%")
+                    }
+                }
                 simulation?.let { result ->
                     Text("Acierto del ganador: ${result.optInt("winner_hits")}/1.000 (${ "%.2f".format(result.optDouble("winner_hit_rate") * 100) }%)")
                     Text("Referencia aleatoria teórica con 5 números: ${"%.2f".format(result.optDouble("random_winner_baseline") * 100)}%")

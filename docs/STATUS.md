@@ -145,3 +145,12 @@ Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24,
 - No pooled cross-league history, model weights, calibration bins or learner cohorts. The new regression test duplicates the same synthetic season under `PD` and `PL` and verifies independent evaluation routing.
 - Free tier has no odds endpoint entitlement on the published plan; current season-only historical depth and delayed feeds are insufficient for a historical market-edge claim. Odds must come from a separately authorized free source and be timestamped.
 - Multi-league provider wiring and registry are research/data-layer only; Android UI, production recommendations and APK are not yet connected. Full CI is pending.
+
+
+## Multi-league current odds and edge coverage (2027-01-01)
+- The Odds API sport keys are registered for the six priority competitions: LaLiga `soccer_spain_la_liga`, Premier League `soccer_epl`, Bundesliga `soccer_germany_bundesliga`, Serie A `soccer_italy_serie_a`, Ligue 1 `soccer_france_ligue_one`, Eredivisie `soccer_netherlands_eredivisie`.
+- The collector default league list now targets those six competitions; explicit environment override remains possible. Its existing quota probe, reserve credits, quote freshness checks, exact event matching, no-vig normalization, source independence and explicit retention permission remain in force.
+- The Odds API publishes 500 free credits/month for current odds across sports and bookmakers; historical odds are paid-only. A one-region, one-market (1X2) poll is the economical starting point. Credit use still depends on markets × regions and must be measured from response headers.
+- The free football-data.org tier supplies delayed fixtures/results/tables for the 12 registered competitions at 10 calls/minute; it does not supply betting odds. Its current-season data cannot substitute for a long historical market dataset.
+- Six-league odds and information routing is implemented in Python research/collector configuration, not yet connected to Android's visible opportunity list. No odds API key, authenticated league coverage, Bwin match identity coverage or two-source independent eligible quotes have been verified in this environment.
+- Consequently no cross-league market edge, CLV or profitability claim is made. Until odds and team data are observed with timestamps, output remains research-only; no automatic recommendation promotion.

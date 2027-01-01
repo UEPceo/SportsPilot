@@ -31,6 +31,7 @@ class LeagueStanding:
     goals_for: int
     goals_against: int
     points: int
+    competition_code: str = "PD"
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class TeamForm:
     goals_against_per_match: float
     home_matches: int
     away_matches: int
+    competition_code: str = "PD"
 
 
 Transport = Callable[[str, Mapping[str, str], float], Mapping[str, Any]]
@@ -198,6 +200,7 @@ class FootballDataClient:
                 goals_for=_int(row.get("goalsFor"), "goalsFor"),
                 goals_against=_int(row.get("goalsAgainst"), "goalsAgainst"),
                 points=_int(row.get("points"), "points"),
+                competition_code=code,
             ))
         return tuple(sorted(result, key=lambda row: row.position))
 
@@ -249,16 +252,25 @@ class FootballDataClient:
 
 
 def derive_team_form(
-    matches: Sequence[MatchResult], as_of: datetime, window: int = 5
+    matches: Sequence[MatchResult],
+    as_of: datetime,
+    window: int = 5,
+    *,
+    competition_code: str = "PD",
 ) -> tuple[TeamForm, ...]:
     """Derive recent form only from completed matches strictly before decision time."""
     if as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
+    if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+        raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+    competition_code = get_free_competition(competition_code).code
     if window <= 0:
         raise ValueError("window must be positive")
     by_team: dict[int, list[tuple[datetime, str, int, int, bool]]] = {}
     names: dict[int, str] = {}
     for match in matches:
+        if match.competition_code != competition_code:
+            continue
         if not match.finished or match.utc_date >= as_of:
             continue
         if None in (match.home_team_id, match.away_team_id, match.home_goals, match.away_goals):

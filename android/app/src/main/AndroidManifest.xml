@@ -12,6 +12,10 @@
         android:icon="@drawable/sportspilot_mark"
         android:allowBackup="false">
         <service
+            android:name=".MegaFireCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <service
             android:name=".BwinInPlayMonitoringService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />

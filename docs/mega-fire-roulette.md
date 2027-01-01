@@ -60,3 +60,11 @@ The UI must continue to label frequency leaders as descriptive. No number is pro
 - A capture session receives a fresh local session identifier when MediaProjection starts. OCR-confirmed records carry that identifier.
 - The current analysis selects the most recently recorded session and does not pool counts across different capture sessions. Manual records use the `manual` session label.
 - Session isolation is essential: mixing different tables, game variants or sessions can manufacture apparent non-uniformity. A future UI step should let the operator explicitly choose a session before analysis; current default is latest session only.
+
+
+## Edge-screen engine (v4)
+The Rust analysis now performs a chronological 50/50 discovery/holdout split over confirmed observations. It selects exactly one candidate pocket using the discovery half, freezes that candidate, and evaluates it once on the later holdout half. It reports the holdout hit rate, Wilson 95% interval and conservative straight-up EV lower bound at 29:1. The gross break-even probability is 1/30 (3.333...%); a candidate's holdout lower confidence bound must exceed this threshold before it can even be labelled for prospective replication. The screen requires at least 500 discovery spins and 1,000 holdout spins.
+
+This is deliberately not a bet recommendation. A chronological split within a recorded history is vulnerable to session changes, repeated analysis and non-stationarity. Even a positive holdout screen remains `candidate_requires_prospective_replication`, with `actionable=false`. Before any recommendation can be enabled, the frozen candidate must pass a pre-registered prospective replication on later untouched spins from the same verified table/game configuration, with a complete and official Fire-feature payout model and positive conservative net EV after all costs. Otherwise the engine returns `no_bet_insufficient_evidence`.
+
+The UI displays the frozen candidate, discovery/holdout sample sizes, holdout hit rate, Wilson lower bound, conservative base-game EV and explicit non-actionable status. It does not convert the historically hottest number into a suggested bet.

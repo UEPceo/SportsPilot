@@ -19,6 +19,14 @@ from urllib.request import Request, urlopen
 
 
 SELECTIONS = ("home", "draw", "away")
+DEFAULT_SOCCER_LEAGUES = (
+    "soccer_spain_la_liga",
+    "soccer_epl",
+    "soccer_germany_bundesliga",
+    "soccer_italy_serie_a",
+    "soccer_france_ligue_one",
+    "soccer_netherlands_eredivisie",
+)
 
 
 def parse_utc(value: str | datetime) -> datetime:
@@ -49,9 +57,9 @@ class CollectorConfig:
 
     @classmethod
     def from_env(cls) -> CollectorConfig:
-        leagues = tuple(item.strip() for item in os.getenv("SPORTSPILOT_SOCCER_LEAGUES", "").split(",") if item.strip())
-        if not 3 <= len(leagues) <= 5:
-            raise ValueError("Configure 3–5 The Odds API soccer league keys")
+        leagues = tuple(item.strip() for item in os.getenv("SPORTSPILOT_SOCCER_LEAGUES", ",".join(DEFAULT_SOCCER_LEAGUES)).split(",") if item.strip())
+        if not 1 <= len(leagues) <= len(DEFAULT_SOCCER_LEAGUES) or len(set(leagues)) != len(leagues):
+            raise ValueError("Configure 1–6 unique supported The Odds API soccer league keys")
         return cls(
             bwin_authorized=os.getenv("SPORTSPILOT_BWIN_AUTHORIZED", "").lower() == "true",
             bwin_storage_permission=os.getenv("SPORTSPILOT_BWIN_STORAGE_PERMISSION", "").lower() == "true",

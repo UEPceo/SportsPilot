@@ -74,7 +74,7 @@ class ManualExecutionDatabaseMigrationTest {
                     quoteObservedOdds = 2.0, quoteSourceId = "bwin"
                 )
                 val eventRecord = ManualExecutionEventRecord("event-$id", id, "accepted", "{}", now)
-                val ledger = ManualLedgerEntryRecord("ledger-$id", "ledger-key-$id", id,
+                val ledger = ManualLedgerEntryRecord("ledger-$id", "$id:stake_debit", id,
                     "stake_debit", 20.0, -20.0, now)
                 dao.insertAcceptedAtomically(record, eventRecord, ledger)
                 true

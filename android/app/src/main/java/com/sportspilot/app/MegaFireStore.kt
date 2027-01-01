@@ -45,9 +45,16 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
         }
         return writableDatabase.insertWithOnConflict("spins", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
     }
-    @Synchronized fun exportJson(): String {
+    @Synchronized fun latestSessionId(): String? {
+        readableDatabase.rawQuery("SELECT session_id FROM spins ORDER BY id DESC LIMIT 1", null).use { c ->
+            return if (c.moveToFirst()) c.getString(0) else null
+        }
+    }
+    @Synchronized fun exportJson(sessionId: String? = null): String {
         val out = JSONArray()
-        readableDatabase.rawQuery("SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins ORDER BY id", null).use { c ->
+        val sql = if (sessionId == null) "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins ORDER BY id"
+            else "SELECT pocket,fire_numbers,timestamp_ms,confidence,confirmed,source,session_id FROM spins WHERE session_id=? ORDER BY id"
+        readableDatabase.rawQuery(sql, if (sessionId == null) null else arrayOf(sessionId)).use { c ->
             while (c.moveToNext()) {
                 val fires = JSONArray()
                 c.getString(1).split(",").filter { it.isNotBlank() }.forEach { fires.put(it.toInt()) }

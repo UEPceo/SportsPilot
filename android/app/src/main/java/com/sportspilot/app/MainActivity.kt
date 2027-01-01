@@ -714,7 +714,7 @@ private fun FootballDataConnectionCard() {
     val scope = rememberCoroutineScope()
     val database = remember { SportsPilotDatabase.get(context) }
     var token by remember { mutableStateOf(runCatching { FootballDataCredentialStore.load(context) }.getOrNull().orEmpty()) }
-    var snapshot by remember { mutableStateOf<FootballDataSnapshot?>(null) }
+    var snapshots by remember { mutableStateOf(emptyList<FootballDataSnapshot>()) }
     var estimates by remember { mutableStateOf(emptyList<FootballDataMatchEstimate>()) }
     var status by remember { mutableStateOf(if (token.isBlank()) "Token pendiente. La consulta se inicia manualmente y no hay sondeo en segundo plano." else "Token cifrado disponible. Pulsa para validar y actualizar las seis ligas.") }
     var busy by remember { mutableStateOf(false) }
@@ -738,7 +738,7 @@ private fun FootballDataConnectionCard() {
             Button(enabled = !busy && token.isNotBlank(), onClick = {
                 scope.launch {
                     busy = true
-                    snapshot = null
+                    snapshots = emptyList()
                     estimates = emptyList()
                     status = "Validando token y sincronizando seis competiciones (12 llamadas)…"
                     try {
@@ -778,7 +778,7 @@ private fun FootballDataConnectionCard() {
                                 }
                             }
                         }
-                        snapshot = loaded.firstOrNull { it.competitionCode == "PD" } ?: loaded.firstOrNull()
+                        snapshots = loaded
                         estimates = researchEstimates
                         status = "Sincronización terminada: ${loaded.size}/6 ligas · ${loaded.sumOf { it.fixtures.size }} partidos · " +
                             "${researchEstimates.size} estimaciones de investigación." +
@@ -788,17 +788,22 @@ private fun FootballDataConnectionCard() {
                     } finally { busy = false }
                 }
             }) { if (busy) CircularProgressIndicator() else Text("Guardar token y actualizar seis ligas · 12 llamadas") }
-            snapshot?.let { data ->
-                Text("Clasificación · ${data.competitionName} · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
-                data.standings.take(10).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                Text("Partidos: ${data.matches} · Finalizados: ${data.finishedMatches} · Pendientes/en juego: ${data.upcomingMatches}", style = MaterialTheme.typography.bodySmall)
+            if (snapshots.isNotEmpty()) {
+                snapshots.forEach { data ->
+                    Text("Clasificación · ${data.competitionName} · temporada ${data.season}/${data.season + 1}", style = MaterialTheme.typography.titleSmall)
+                    data.standings.take(10).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text(
+                        "Partidos: ${data.matches} · Finalizados: ${data.finishedMatches} · Pendientes/en juego: ${data.upcomingMatches}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
                 Text("Estimaciones de investigación multi-liga · Poisson por rendimiento local/visitante", style = MaterialTheme.typography.titleSmall)
                 if (estimates.isEmpty()) {
                     Text("Sin estimaciones: faltan partidos finalizados previos o historial local/visitante suficiente.", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    estimates.take(12).forEach { estimate ->
+                    estimates.take(30).forEach { estimate ->
                         Text(
-                            "${estimate.homeTeamName} – ${estimate.awayTeamName}: " +
+                            "${estimate.competitionCode} · ${estimate.homeTeamName} – ${estimate.awayTeamName}: " +
                                 "1 ${"%.1f".format(java.util.Locale.US, estimate.homeProbability * 100)} % · " +
                                 "X ${"%.1f".format(java.util.Locale.US, estimate.drawProbability * 100)} % · " +
                                 "2 ${"%.1f".format(java.util.Locale.US, estimate.awayProbability * 100)} %",
@@ -825,7 +830,7 @@ private fun FootballDataConnectionCard() {
             Button(enabled = !busy, onClick = {
                 try {
                     FootballDataCredentialStore.clear(context)
-                    token = ""; snapshot = null
+                    token = ""; snapshots = emptyList(); estimates = emptyList()
                     status = "Token eliminado del almacenamiento seguro."
                 } catch (error: Exception) {
                     status = error.message ?: "No se pudo eliminar el token."

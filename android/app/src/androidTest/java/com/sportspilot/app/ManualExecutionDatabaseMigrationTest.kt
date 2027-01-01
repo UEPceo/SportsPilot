@@ -73,17 +73,20 @@ class ManualExecutionDatabaseMigrationTest {
                     executionQuoteKey = "quote-$id", quoteObservedAtMs = now - 1_000L,
                     quoteObservedOdds = 2.0, quoteSourceId = "bwin"
                 )
-                dao.upsertExecutionCurrentQuote(CurrentQuoteRecord(
-                    quoteKey = "quote-$id", fixtureId = event, marketId = "1x2", selectionId = "home",
-                    priceType = "decimal", decimalOdds = 2.0, isOpen = true, rawJson = "{}",
-                    lastSeenAtMs = now - 1_000L, providerTimestampMs = null
-                ))
                 val eventRecord = ManualExecutionEventRecord("event-$id", id, "accepted", "{}", now)
                 val ledger = ManualLedgerEntryRecord("ledger-$id", "ledger-key-$id", id,
                     "stake_debit", 20.0, -20.0, now)
                 dao.insertAcceptedAtomically(record, eventRecord, ledger)
                 true
             }.getOrDefault(false)
+
+            listOf("one" to "event-one", "two" to "event-two", "three" to "event-three").forEach { (id, event) ->
+                dao.upsertExecutionCurrentQuote(CurrentQuoteRecord(
+                    quoteKey = "quote-$id", fixtureId = event, marketId = "1x2", selectionId = "home",
+                    priceType = "decimal", decimalOdds = 2.0, isOpen = true, rawJson = "{}",
+                    lastSeenAtMs = now - 1_000L, providerTimestampMs = null
+                ))
+            }
 
             val first = async(Dispatchers.IO) { reserve("one", "event-one") }
             val second = async(Dispatchers.IO) { reserve("two", "event-two") }
@@ -179,7 +182,7 @@ class ManualExecutionDatabaseMigrationTest {
                 executionId = "valid-execution", decisionKey = "valid-decision", predictionId = "prediction",
                 bookmakerId = "bwin", eventId = "event", marketId = "1x2", selectionId = "home",
                 referenceOdds = 2.0, minimumAcceptableOdds = 1.8, acceptedOdds = 2.0,
-                proposedStake = 30.0, acceptedStake = 30.0, conservativeProbability = 0.6,
+                proposedStake = 20.0, acceptedStake = 20.0, conservativeProbability = 0.6,
                 commissionRate = 0.0, minimumNetEv = 0.02, netEvAtAcceptedPrice = 0.2,
                 slippageFraction = 0.0, status = "accepted", createdAtMs = now,
                 sportId = "football", riskGroupId = "match-cluster",
@@ -196,7 +199,7 @@ class ManualExecutionDatabaseMigrationTest {
             )
             val stakeLedger = ManualLedgerEntryRecord(
                 "ledger-stake", "valid-execution:stake_debit", "valid-execution",
-                "stake_debit", 30.0, -30.0, now
+                "stake_debit", 20.0, -20.0, now
             )
             dao.insertAcceptedAtomically(record, acceptedEvent, stakeLedger)
 

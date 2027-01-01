@@ -96,6 +96,8 @@ class MegaFireCaptureService : Service() {
         if (data == null) { stopSelf(); return }
 
         try {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_SESSION_ID, System.currentTimeMillis().toString()).apply()
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
             projection?.registerCallback(projectionCallback, handler)
@@ -375,5 +377,6 @@ class MegaFireCaptureService : Service() {
         const val KEY_SOURCE_TEXT = "source_text"
         const val KEY_FIRE_NUMBERS = "fire_numbers"
         const val KEY_HISTORY = "history"
+        const val KEY_SESSION_ID = "session_id"
     }
 }

@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from .competitions import get_free_competition
 from .football_data import MatchResult
 from .poisson_baseline import predict_1x2_poisson_baseline
 from .recency_weighted_poisson import predict_1x2_recency_weighted
@@ -124,7 +125,7 @@ def compare_poisson_challengers(
     """
     if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
         raise ValueError("competition_code must be a 2-5 character alphanumeric code")
-    competition_code = competition_code.upper()
+    competition_code = get_free_competition(competition_code).code
     if minimum_holdout_sample < 30:
         raise ValueError("minimum_holdout_sample must be at least 30")
     if not 0.1 <= holdout_fraction <= 0.5:

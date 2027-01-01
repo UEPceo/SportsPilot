@@ -235,6 +235,8 @@ class TheOddsApiClient(
         )
     }
 
+    fun quotaRemaining(): Int? = remainingCredits
+
     internal fun creditReserveForTest(): Int = reserveCredits
 
     private suspend fun requestOdds(path: String, parameters: Map<String, String>): Response =

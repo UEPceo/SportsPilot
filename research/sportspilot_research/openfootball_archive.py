@@ -106,6 +106,7 @@ def parse_season(text: str, season: str) -> list[dict[str, object]]:
         seen.add(match_id)
         rows.append({
             "match_id": match_id,
+            "competition_code": "PD",
             "utc_date": kickoff.isoformat().replace("+00:00", "Z"),
             "status": "FINISHED",
             "matchday": matchday,

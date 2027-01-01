@@ -25,6 +25,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
@@ -85,49 +86,103 @@ class MegaFireCaptureService : Service() {
 
     private fun startCapture(intent: Intent) {
         if (projection != null) return
-        createChannel()
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        else startForeground(NOTIFICATION_ID, notification)
-
-        val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-        val data = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(EXTRA_DATA) as? Intent
-        if (data == null) { stopSelf(); return }
-
         try {
+            createChannel()
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+
+            val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+            val data = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                intent.getParcelableExtra(EXTRA_DATA) as? Intent
+            }
+            requireNotNull(data) { "projection_consent_data_missing" }
+
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(KEY_SESSION_ID, System.currentTimeMillis().toString()).apply()
+                .putString(KEY_SESSION_ID, System.currentTimeMillis().toString())
+                .remove(KEY_STARTUP_ERROR).apply()
+
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(resultCode, data)
+                ?: throw IllegalStateException("media_projection_unavailable")
             projection?.registerCallback(projectionCallback, handler)
 
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+            require(metrics.widthPixels > 0 && metrics.heightPixels > 0) { "invalid_display_metrics" }
             val captureScale = minOf(1f, 720f / metrics.widthPixels.toFloat())
-            frameWidth = (metrics.widthPixels * captureScale).toInt() and -2
-            frameHeight = (metrics.heightPixels * captureScale).toInt() and -2
-            val density = metrics.densityDpi
+            frameWidth = ((metrics.widthPixels * captureScale).toInt() and -2).coerceAtLeast(2)
+            frameHeight = ((metrics.heightPixels * captureScale).toInt() and -2).coerceAtLeast(2)
 
-            val dir = getExternalFilesDir("MegaFire") ?: filesDir
-            if (!dir.exists()) dir.mkdirs()
-            val output = File(dir, "mega-fire-${System.currentTimeMillis()}.mp4")
-            prepareEncoder(output.absolutePath, frameWidth, frameHeight)
+            // Video encoding is isolated from projection/OCR startup. Some device codecs reject
+            // the requested YUV layout; that must not crash or prevent screen analysis.
+            try {
+                val dir = getExternalFilesDir("MegaFire") ?: filesDir
+                if (!dir.exists()) dir.mkdirs()
+                val output = File(dir, "mega-fire-${System.currentTimeMillis()}.mp4")
+                prepareEncoder(output.absolutePath, frameWidth, frameHeight)
+                latestOcrLabel = "Captura activa · vídeo y OCR"
+            } catch (codecError: Throwable) {
+                Log.e(TAG, "Video encoder initialization failed", codecError)
+                releaseEncoderOnly()
+                latestOcrLabel = "OCR activo · códec de vídeo no disponible"
+                saveStartupError("encoder: ${codecError.javaClass.simpleName}: ${codecError.message}")
+            }
 
-            // Android 14+ allows exactly one createVirtualDisplay call per consent token.
-            // One ImageReader surface feeds both OCR and the local H.264/MP4 encoder.
-            imageReader = ImageReader.newInstance(frameWidth, frameHeight, android.graphics.ImageFormat.YUV_420_888, 3).also { reader ->
+            imageReader = ImageReader.newInstance(
+                frameWidth, frameHeight, android.graphics.ImageFormat.YUV_420_888, 3
+            ).also { reader ->
                 reader.setOnImageAvailableListener({ source -> processFrame(source) }, handler)
             }
+            val density = metrics.densityDpi
             virtualDisplay = projection!!.createVirtualDisplay(
                 "SportsPilot-MegaFire", frameWidth, frameHeight, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader!!.surface, null, handler
-            )
+            ) ?: throw IllegalStateException("virtual_display_creation_failed")
+
             showOverlay()
-        } catch (_: Exception) {
-            stopCapture()
+        } catch (failure: Throwable) {
+            Log.e(TAG, "Mega Fire capture startup failed", failure)
+            saveStartupError("inicio: ${failure.javaClass.simpleName}: ${failure.message}")
+            latestOcrLabel = "Error al iniciar captura"
+            stopCaptureSafely()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
+    }
+
+    private fun saveStartupError(message: String) {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_STARTUP_ERROR, message.take(500)).apply()
+    }
+
+    private fun releaseEncoderOnly() {
+        try { encoder?.stop() } catch (_: Throwable) {}
+        try { encoder?.release() } catch (_: Throwable) {}
+        encoder = null
+        try { if (muxerStarted) muxer?.stop() } catch (_: Throwable) {}
+        try { muxer?.release() } catch (_: Throwable) {}
+        muxer = null
+        muxerStarted = false
+        muxerTrack = -1
+    }
+
+    private fun stopCaptureSafely() {
+        try { virtualDisplay?.release() } catch (_: Throwable) {}
+        virtualDisplay = null
+        try { imageReader?.setOnImageAvailableListener(null, null); imageReader?.close() } catch (_: Throwable) {}
+        imageReader = null
+        releaseEncoderOnly()
+        val activeProjection = projection
+        projection = null
+        try { activeProjection?.stop() } catch (_: Throwable) {}
     }
 
     private fun prepareEncoder(path: String, width: Int, height: Int) {
@@ -155,15 +210,17 @@ class MegaFireCaptureService : Service() {
 
         if (encodeFrame) {
             try {
-                val frame = yuv420ToNv12(image)
-                val codec = encoder ?: throw IllegalStateException("encoder_not_ready")
-                val inputIndex = codec.dequeueInputBuffer(0)
-                if (inputIndex >= 0) {
-                    val input = codec.getInputBuffer(inputIndex) ?: throw IllegalStateException("encoder_input_buffer_missing")
-                    input.clear()
-                    input.put(frame)
-                    codec.queueInputBuffer(inputIndex, 0, frame.size, image.timestamp / 1000L, 0)
-                    drainEncoder(false)
+                val codec = encoder
+                if (codec != null) {
+                    val frame = yuv420ToNv12(image)
+                    val inputIndex = codec.dequeueInputBuffer(0)
+                    if (inputIndex >= 0) {
+                        val input = codec.getInputBuffer(inputIndex) ?: throw IllegalStateException("encoder_input_buffer_missing")
+                        input.clear()
+                        input.put(frame)
+                        codec.queueInputBuffer(inputIndex, 0, frame.size, image.timestamp / 1000L, 0)
+                        drainEncoder(false)
+                    }
                 }
             } catch (_: Exception) {
                 latestOcrLabel = "Error de codificación de vídeo"
@@ -378,5 +435,7 @@ class MegaFireCaptureService : Service() {
         const val KEY_FIRE_NUMBERS = "fire_numbers"
         const val KEY_HISTORY = "history"
         const val KEY_SESSION_ID = "session_id"
+        const val KEY_STARTUP_ERROR = "startup_error"
+        private const val TAG = "MegaFireCapture"
     }
 }

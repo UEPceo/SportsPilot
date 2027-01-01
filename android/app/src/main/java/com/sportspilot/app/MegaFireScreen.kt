@@ -167,17 +167,17 @@ fun MegaFireScreen() {
                         simulation = result
                         simulationStatus = "Simulación completada · semilla reproducible 20270101"
                     } catch (e: Exception) {
-                        simulationStatus = "Error de simulación: \${e.message}"
+                        simulationStatus = "Error de simulación: ${e.message}"
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Ejecutar 1.000 tiradas") }
                 Text(simulationStatus)
                 simulation?.let { result ->
-                    Text("Acierto del ganador: \${result.optInt("winner_hits")}/1.000 (\${ "%.2f".format(result.optDouble("winner_hit_rate") * 100) }%)")
-                    Text("Referencia aleatoria teórica con 5 números: \${"%.2f".format(result.optDouble("random_winner_baseline") * 100)}%")
-                    Text("IC 95% Wilson: \${"%.2f".format(result.optDouble("winner_hit_wilson_low") * 100)}%–\${"%.2f".format(result.optDouble("winner_hit_wilson_high") * 100)}%")
-                    Text("Acierto Fire: \${result.optInt("fire_hits")}/1.000 (\${ "%.2f".format(result.optDouble("fire_hit_rate") * 100) }%)")
-                    Text("Referencia Fire aleatoria estimada: \${"%.2f".format(result.optDouble("random_fire_baseline") * 100)}%")
-                    Text("Configuración: \${result.optInt("picks_per_spin")} números · Fire \${result.optInt("fire_count_min")}–\${result.optInt("fire_count_max")} · calentamiento \${result.optInt("warmup_spins")} tiradas")
+                    Text("Acierto del ganador: ${result.optInt("winner_hits")}/1.000 (${ "%.2f".format(result.optDouble("winner_hit_rate") * 100) }%)")
+                    Text("Referencia aleatoria teórica con 5 números: ${"%.2f".format(result.optDouble("random_winner_baseline") * 100)}%")
+                    Text("IC 95% Wilson: ${"%.2f".format(result.optDouble("winner_hit_wilson_low") * 100)}%–${"%.2f".format(result.optDouble("winner_hit_wilson_high") * 100)}%")
+                    Text("Acierto Fire: ${result.optInt("fire_hits")}/1.000 (${ "%.2f".format(result.optDouble("fire_hit_rate") * 100) }%)")
+                    Text("Referencia Fire aleatoria estimada: ${"%.2f".format(result.optDouble("random_fire_baseline") * 100)}%")
+                    Text("Configuración: ${result.optInt("picks_per_spin")} números · Fire ${result.optInt("fire_count_min")}–${result.optInt("fire_count_max")} · calentamiento ${result.optInt("warmup_spins")} tiradas")
                     Text(result.optString("note"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
             }

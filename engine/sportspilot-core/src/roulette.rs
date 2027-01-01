@@ -258,7 +258,8 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
     if config.picks == 0 || config.picks > 37 { return Err("invalid_pick_count"); }
     if config.fire_min > config.fire_max || config.fire_max > 36 { return Err("invalid_fire_count_range"); }
     if config.warmup > 100_000 { return Err("invalid_warmup"); }
-    let mut rng = SimRng(if config.seed == 0 { default_seed() } else { config.seed });
+    let actual_seed = if config.seed == 0 { default_seed() } else { config.seed };
+    let mut rng = SimRng(actual_seed);
     let mut counts = [0_u64; POCKETS];
     let mut hits = 0_usize;
     let mut fire_hits = 0_usize;
@@ -295,7 +296,7 @@ pub fn simulate(config: &SimulationConfig) -> Result<SimulationReport, &'static 
     let random_fire_baseline = 1.0 - (0..config.picks).map(|i| (37.0-fire_avg-i as f64)/(37.0-i as f64)).product::<f64>();
     Ok(SimulationReport {
         simulated_spins: evaluated, warmup_spins: config.warmup, picks_per_spin: config.picks,
-        fire_count_min: config.fire_min, fire_count_max: config.fire_max, seed: rng.0,
+        fire_count_min: config.fire_min, fire_count_max: config.fire_max, seed: actual_seed,
         winner_hits: hits, winner_hit_rate: hits as f64/evaluated as f64,
         winner_hit_wilson_low: lo, winner_hit_wilson_high: hi,
         random_winner_baseline: config.picks as f64/37.0,

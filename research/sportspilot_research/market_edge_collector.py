@@ -615,7 +615,7 @@ class OddsApiClient:
         payload, raw, headers, status = self._get(
             f"/sports/{league}/odds",
             {
-                "bookmakers": "pinnacle",
+                "regions": "eu",
                 "markets": "h2h",
                 "oddsFormat": "decimal",
                 "dateFormat": "iso",

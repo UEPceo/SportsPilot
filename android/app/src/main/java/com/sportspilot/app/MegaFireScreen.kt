@@ -43,7 +43,7 @@ fun MegaFireScreen() {
     var ocrConfidence by remember { mutableStateOf(0f) }
     var ocrTimestamp by remember { mutableStateOf(0L) }
     var ocrSource by remember { mutableStateOf("") }
-    var lastConfirmedOcrTimestamp by remember { mutableStateOf(0L) }
+    var lastConfirmedOcrTimestamp by remember { mutableStateOf(context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getLong("confirmed_timestamp", 0L)) }
 
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -110,6 +110,7 @@ fun MegaFireScreen() {
                             try {
                                 store.insert(MegaFireSpin(detected, emptyList(), ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed"))
                                 lastConfirmedOcrTimestamp = ocrTimestamp
+                                context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit().putLong("confirmed_timestamp", ocrTimestamp).apply()
                                 spinCount = store.count()
                                 analyze()
                                 status = "Resultado OCR $detected confirmado y añadido al histórico"

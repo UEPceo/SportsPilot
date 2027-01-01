@@ -45,3 +45,19 @@ def test_date_rollover_infers_new_calendar_year() -> None:
     rows = parse_season(source, "2012-13")
     assert len(rows) == 2
     assert str(rows[1]["utc_date"]).startswith("2013-01-05T")
+
+
+
+def test_invalid_calendar_date_is_skipped_and_reported_without_date_correction() -> None:
+    source = """= Primera División de España 2025/26
+▪ Regular Season - 1
+Sat Feb 30 2025
+  19:00   Invalid FC  1-0 (0-0)  Invalid United
+Sat Mar 1 2025
+  19:00   Valid FC  2-1 (1-0)  Valid United
+"""
+    invalid: list[str] = []
+    rows = parse_season(source, "2025-26", invalid_date_headers=invalid)
+    assert len(rows) == 1
+    assert rows[0]["home_team"] == "Valid FC"
+    assert invalid == ["2025-26: Sat Feb 30 2025"]

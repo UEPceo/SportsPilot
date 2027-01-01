@@ -146,3 +146,10 @@ def test_challenger_evaluation_never_mixes_competition_histories():
     assert report_pl.competition_code == "PL"
     assert report_pd.total_common_predictions == report_pl.total_common_predictions
     assert report_pl.challenger_model_id.endswith(":PL")
+
+
+def test_challenger_rejects_unknown_competition_code():
+    with pytest.raises(ValueError, match="competition_code"):
+        compare_poisson_challengers(
+            season_matches(), competition_code="../PL", bootstrap_iterations=200
+        )

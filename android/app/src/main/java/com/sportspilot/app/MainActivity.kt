@@ -104,7 +104,8 @@ private fun SportsPilotApp() {
                     "Oportunidades" -> { PageHeading("Oportunidades", "Análisis de partidos, precio y riesgo."); FootballResearchScanCard(); TrackedBetEntryCard(); ManualExecutionCard() }
                     "Mis apuestas" -> { PageHeading("Mis apuestas", "Seguimiento y liquidación manual."); ManualExecutionLifecycleCard(); TrackedBetHistoryCard() }
                     "Riesgo" -> { PageHeading("Bankroll & Risk", "Saldo completo y exposición abierta."); BankrollCard() }
-                    "Lab" -> SportsPilotLab()\n                    "Mega Fire" -> MegaFireScreen()
+                    "Lab" -> SportsPilotLab()
+                    "Mega Fire" -> MegaFireScreen()\n                    "Mega Fire" -> MegaFireScreen()
                     "Ajustes" -> { PageHeading("Conexiones", "Fuentes y credenciales seguras."); BwinConnectionCard(); OddsApiConnectionCard(); FootballDataConnectionCard() }
                 }
                 Text("SPORTSPILOT · LIVE MANUAL · SIN APUESTAS AUTOMÁTICAS", color = muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)

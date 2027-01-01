@@ -48,10 +48,10 @@ class MegaFireCaptureService : Service() {
     private var muxer: MediaMuxer? = null
     private var muxerTrack = -1
     private var muxerStarted = false
-    private var outputPath: String? = null
     private val bufferInfo = MediaCodec.BufferInfo()
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var lastOcrAt = 0L
+    private var lastVideoFrameAt = 0L
     private var lastDetectedNumber = -1
     private var lastDetectionSavedAt = 0L
     private var latestOcrLabel = "Esperando resultado reconocido"
@@ -116,7 +116,6 @@ class MegaFireCaptureService : Service() {
             val dir = getExternalFilesDir("MegaFire") ?: filesDir
             if (!dir.exists()) dir.mkdirs()
             val output = File(dir, "mega-fire-${System.currentTimeMillis()}.mp4")
-            outputPath = output.absolutePath
             prepareEncoder(output.absolutePath, frameWidth, frameHeight)
 
             // Android 14+ allows exactly one createVirtualDisplay call per consent token.
@@ -151,6 +150,12 @@ class MegaFireCaptureService : Service() {
 
     private fun processFrame(source: ImageReader) {
         val image = try { source.acquireLatestImage() } catch (_: Exception) { null } ?: return
+        val now = System.currentTimeMillis()
+        val encodeFrame = now - lastVideoFrameAt >= 66L
+        val runOcr = now - lastOcrAt >= 900L
+        if (!encodeFrame && !runOcr) { image.close(); return }
+        if (encodeFrame) lastVideoFrameAt = now
+        if (runOcr) lastOcrAt = now
         val bitmap = try {
             val plane = image.planes[0]
             val rowStride = plane.rowStride
@@ -172,19 +177,19 @@ class MegaFireCaptureService : Service() {
         } ?: return
 
         // Draw each captured frame to the encoder input surface; no second MediaProjection display is used.
-        try {
-            val surface = encoderSurface ?: return
-            val canvas: Canvas = surface.lockCanvas(null)
-            try { canvas.drawBitmap(bitmap, null, Rect(0, 0, frameWidth, frameHeight), null) }
-            finally { surface.unlockCanvasAndPost(canvas) }
-            drainEncoder(false)
-        } catch (_: Exception) {
-            latestOcrLabel = "Error de codificación de vídeo"
+        if (encodeFrame) {
+            try {
+                val surface = encoderSurface ?: return
+                val canvas: Canvas = surface.lockCanvas(null)
+                try { canvas.drawBitmap(bitmap, null, Rect(0, 0, frameWidth, frameHeight), null) }
+                finally { surface.unlockCanvasAndPost(canvas) }
+                drainEncoder(false)
+            } catch (_: Exception) {
+                latestOcrLabel = "Error de codificación de vídeo"
+            }
         }
 
-        val now = System.currentTimeMillis()
-        if (now - lastOcrAt >= 900L) {
-            lastOcrAt = now
+        if (runOcr) {
             try {
                 recognizer.process(InputImage.fromBitmap(bitmap, 0))
                     .addOnSuccessListener { result ->
@@ -213,12 +218,14 @@ class MegaFireCaptureService : Service() {
     private fun drainEncoder(endOfStream: Boolean) {
         val codec = encoder ?: return
         if (endOfStream) codec.signalEndOfInputStream()
+        var endDrainAttempts = 0
         while (true) {
             val outputIndex = codec.dequeueOutputBuffer(bufferInfo, if (endOfStream) 10_000 else 0)
             when {
                 outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                     if (!endOfStream) return
-                    else return
+                    endDrainAttempts++
+                    if (endDrainAttempts > 100) return
                 }
                 outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     if (muxerStarted) throw IllegalStateException("encoder_format_changed_twice")

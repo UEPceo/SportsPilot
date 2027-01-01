@@ -26,7 +26,8 @@ class RecencyWeightedPrediction1X2:
     away_effective_sample_size: float
     half_life_days: float
     prior_strength_matches: float
-    model_id: str = "poisson_venue_recency_challenger_v1"
+    competition_code: str
+    model_id: str
 
     @property
     def probabilities(self) -> tuple[float, float, float]:
@@ -59,6 +60,7 @@ def predict_1x2_recency_weighted(
     prior_strength_matches: float = 5.0,
     maximum_history_days: int = 365,
     maximum_goals: int = 15,
+    competition_code: str = "PD",
 ) -> RecencyWeightedPrediction1X2:
     """Research challenger with exponential time decay and venue-specific shrinkage.
 
@@ -70,6 +72,9 @@ def predict_1x2_recency_weighted(
         raise ValueError("decision_at must be timezone-aware")
     if home_team_id == away_team_id:
         raise ValueError("home and away team must differ")
+    if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+        raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+    competition_code = competition_code.upper()
     if not isfinite(half_life_days) or half_life_days <= 0.0:
         raise ValueError("half_life_days must be positive")
     if not isfinite(prior_strength_matches) or prior_strength_matches <= 0.0:
@@ -174,4 +179,6 @@ def predict_1x2_recency_weighted(
         away_effective_sample_size=away[0] * away[0] / away[3],
         half_life_days=half_life_days,
         prior_strength_matches=prior_strength_matches,
+        competition_code=competition_code,
+        model_id=f"poisson_venue_recency_challenger_v1:{competition_code}",
     )

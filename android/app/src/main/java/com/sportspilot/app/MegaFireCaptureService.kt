@@ -176,6 +176,7 @@ class MegaFireCaptureService : Service() {
                         val candidate = findResultCandidate(result)
                         if (candidate != null) {
                             val (number, confidence, label) = candidate
+                            val fireNumbers = findFireNumbers(result)
                             val timestamp = System.currentTimeMillis()
                             latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · pendiente de confirmar"
                             if (number != lastDetectedNumber || timestamp - lastDetectionSavedAt > 15_000L) {
@@ -183,7 +184,8 @@ class MegaFireCaptureService : Service() {
                                 lastDetectionSavedAt = timestamp
                                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                     .putInt(KEY_NUMBER, number).putFloat(KEY_CONFIDENCE, confidence)
-                                    .putLong(KEY_TIMESTAMP, timestamp).putString(KEY_SOURCE_TEXT, label.take(120)).apply()
+                                    .putLong(KEY_TIMESTAMP, timestamp).putString(KEY_SOURCE_TEXT, label.take(120))
+                                    .putString(KEY_FIRE_NUMBERS, fireNumbers.joinToString(",")).apply()
                             }
                         }
                     }
@@ -285,6 +287,22 @@ class MegaFireCaptureService : Service() {
         return null
     }
 
+    private fun findFireNumbers(text: Text): List<Int> {
+        val keyword = Regex("(?i)(números?\\s*fire|fire\\s*numbers|fire\\s*:)")
+        val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
+        val found = linkedSetOf<Int>()
+        for (block in text.textBlocks) {
+            val lines = block.lines
+            for (index in lines.indices) {
+                if (!keyword.containsMatchIn(lines[index].text)) continue
+                val source = lines[index].text + " " + (lines.getOrNull(index + 1)?.text ?: "")
+                val matcher = numberPattern.matcher(source)
+                while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(found::add)
+            }
+        }
+        return found.toList()
+    }
+
     private fun showOverlay() {
         if (!Settings.canDrawOverlays(this)) return
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -354,5 +372,6 @@ class MegaFireCaptureService : Service() {
         const val KEY_CONFIDENCE = "confidence"
         const val KEY_TIMESTAMP = "timestamp"
         const val KEY_SOURCE_TEXT = "source_text"
+        const val KEY_FIRE_NUMBERS = "fire_numbers"
     }
 }

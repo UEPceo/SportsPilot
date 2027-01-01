@@ -44,6 +44,9 @@ def test_challenger_comparison_uses_identical_chronological_holdout():
         bootstrap_iterations=300,
         seed=7,
     )
+    assert report.competition_code == "PD"
+    assert report.baseline_model_id.endswith(":PD")
+    assert report.challenger_model_id.endswith(":PD")
     assert report.holdout_sample_size >= 50
     assert report.total_common_predictions >= report.holdout_sample_size
     assert report.baseline.sample_size == report.challenger.sample_size
@@ -112,3 +115,34 @@ def test_retrospective_comparison_rejects_unreasonably_short_embargo():
         compare_poisson_challengers_retrospective(
             season_matches(), availability_embargo_hours=12, bootstrap_iterations=200
         )
+
+
+def test_challenger_evaluation_never_mixes_competition_histories():
+    rows = season_matches()
+    foreign = [
+        MatchResult(
+            match_id=row.match_id + 10_000,
+            utc_date=row.utc_date,
+            status=row.status,
+            matchday=row.matchday,
+            home_team_id=row.home_team_id,
+            home_team=row.home_team,
+            away_team_id=row.away_team_id,
+            away_team=row.away_team,
+            home_goals=row.home_goals,
+            away_goals=row.away_goals,
+            last_updated=row.last_updated,
+            competition_code="PL",
+        )
+        for row in rows
+    ]
+    report_pd = compare_poisson_challengers(
+        rows + foreign, competition_code="PD", minimum_holdout_sample=50, bootstrap_iterations=200
+    )
+    report_pl = compare_poisson_challengers(
+        rows + foreign, competition_code="PL", minimum_holdout_sample=50, bootstrap_iterations=200
+    )
+    assert report_pd.competition_code == "PD"
+    assert report_pl.competition_code == "PL"
+    assert report_pd.total_common_predictions == report_pl.total_common_predictions
+    assert report_pl.challenger_model_id.endswith(":PL")

@@ -49,6 +49,8 @@ class MegaFireCaptureService : Service() {
     private var lastOcrAt = 0L
     private var lastVideoFrameAt = 0L
     private var lastHistorySignature = ""
+    @Volatile private var latestHistoryNumbers: List<Int> = emptyList()
+    @Volatile private var latestHistoryAt = 0L
     private var latestOcrLabel = "Esperando resultado reconocido"
     private var overlay: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -66,12 +68,13 @@ class MegaFireCaptureService : Service() {
 
     private val refresh = object : Runnable {
         override fun run() {
-            val store = MegaFireStore(this@MegaFireCaptureService)
-            val top = store.topNumbers(5)
-            val spins = store.latestSessionCount()
-            val candidates = if (top.isEmpty()) "Sin muestra confirmada" else
-                top.joinToString("  ") { "${it.first} (${it.second})" }
-            overlay?.text = "MEGA FIRE · $spins tiradas confirmadas\nCANDIDATOS OBSERVADOS: $candidates\nOCR: $latestOcrLabel\nNo son predicciones"
+            val liveNumbers = if (System.currentTimeMillis() - latestHistoryAt <= 5_000L) latestHistoryNumbers else emptyList()
+            val liveTop = liveNumbers.groupingBy { it }.eachCount().entries
+                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                .take(5)
+            val candidates = if (liveTop.isEmpty()) "Esperando lectura del historial Bwin" else
+                liveTop.joinToString("  ") { "${it.key} (${it.value})" }
+            overlay?.text = "MEGA FIRE · OCR EN VIVO · muestra ${liveNumbers.size}\nCANDIDATOS OBSERVADOS: $candidates\nOCR: $latestOcrLabel\nMuestra visual provisional; no predice el siguiente giro"
             handler.postDelayed(this, 2000)
         }
     }
@@ -232,6 +235,10 @@ class MegaFireCaptureService : Service() {
                 recognizer.process(InputImage.fromMediaImage(image, 0))
                     .addOnSuccessListener { result ->
                         val history = findHistoryNumbers(result, image.width, image.height)
+                        if (history.isNotEmpty()) {
+                            latestHistoryNumbers = history.take(12).map { it.first }
+                            latestHistoryAt = System.currentTimeMillis()
+                        }
                         val candidate = history.firstOrNull()
                         if (candidate != null) {
                             val (number, confidence, label) = candidate

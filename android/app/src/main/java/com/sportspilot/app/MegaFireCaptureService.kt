@@ -8,13 +8,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -28,7 +26,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
-import android.view.Surface
 import android.view.WindowManager
 import android.widget.TextView
 import java.io.File
@@ -44,7 +41,6 @@ class MegaFireCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var encoder: MediaCodec? = null
-    private var encoderSurface: Surface? = null
     private var muxer: MediaMuxer? = null
     private var muxerTrack = -1
     private var muxerStarted = false
@@ -121,7 +117,7 @@ class MegaFireCaptureService : Service() {
 
             // Android 14+ allows exactly one createVirtualDisplay call per consent token.
             // One ImageReader surface feeds both OCR and the local H.264/MP4 encoder.
-            imageReader = ImageReader.newInstance(frameWidth, frameHeight, PixelFormat.RGBA_8888, 3).also { reader ->
+            imageReader = ImageReader.newInstance(frameWidth, frameHeight, android.graphics.ImageFormat.YUV_420_888, 3).also { reader ->
                 reader.setOnImageAvailableListener({ source -> processFrame(source) }, handler)
             }
             virtualDisplay = projection!!.createVirtualDisplay(
@@ -136,14 +132,13 @@ class MegaFireCaptureService : Service() {
 
     private fun prepareEncoder(path: String, width: Int, height: Int) {
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 3_000_000)
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+            setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000)
             setInteger(MediaFormat.KEY_FRAME_RATE, 15)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         }
         encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).also {
             it.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            encoderSurface = it.createInputSurface()
             it.start()
         }
         muxer = MediaMuxer(path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -157,34 +152,19 @@ class MegaFireCaptureService : Service() {
         if (!encodeFrame && !runOcr) { image.close(); return }
         if (encodeFrame) lastVideoFrameAt = now
         if (runOcr) lastOcrAt = now
-        val bitmap = try {
-            val plane = image.planes[0]
-            val rowStride = plane.rowStride
-            val buffer = plane.buffer
-            val rowBytes = frameWidth * 4
-            val packed = ByteBuffer.allocateDirect(frameHeight * rowBytes)
-            val row = ByteArray(rowBytes)
-            for (y in 0 until frameHeight) {
-                buffer.position(y * rowStride)
-                buffer.get(row, 0, minOf(rowBytes, rowStride))
-                packed.put(row, 0, rowBytes)
-            }
-            packed.flip()
-            Bitmap.createBitmap(frameWidth, frameHeight, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(packed) }
-        } catch (_: Exception) {
-            null
-        } finally {
-            image.close()
-        } ?: return
 
-        // Draw each captured frame to the encoder input surface; no second MediaProjection display is used.
         if (encodeFrame) {
             try {
-                val surface = encoderSurface ?: return
-                val canvas: Canvas = surface.lockCanvas(null)
-                try { canvas.drawBitmap(bitmap, null, Rect(0, 0, frameWidth, frameHeight), null) }
-                finally { surface.unlockCanvasAndPost(canvas) }
-                drainEncoder(false)
+                val frame = yuv420ToNv12(image)
+                val codec = encoder ?: throw IllegalStateException("encoder_not_ready")
+                val inputIndex = codec.dequeueInputBuffer(0)
+                if (inputIndex >= 0) {
+                    val input = codec.getInputBuffer(inputIndex) ?: throw IllegalStateException("encoder_input_buffer_missing")
+                    input.clear()
+                    input.put(frame)
+                    codec.queueInputBuffer(inputIndex, 0, frame.size, image.timestamp / 1000L, 0)
+                    drainEncoder(false)
+                }
             } catch (_: Exception) {
                 latestOcrLabel = "Error de codificación de vídeo"
             }
@@ -192,7 +172,7 @@ class MegaFireCaptureService : Service() {
 
         if (runOcr) {
             try {
-                recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                recognizer.process(InputImage.fromMediaImage(image, 0))
                     .addOnSuccessListener { result ->
                         val candidate = findResultCandidate(result)
                         if (candidate != null) {
@@ -209,16 +189,49 @@ class MegaFireCaptureService : Service() {
                         }
                     }
                     .addOnFailureListener { latestOcrLabel = "OCR temporalmente no disponible" }
-                    .addOnCompleteListener { bitmap.recycle() }
-            } catch (_: Exception) { bitmap.recycle() }
+                    .addOnCompleteListener { image.close() }
+            } catch (_: Exception) { image.close() }
         } else {
-            bitmap.recycle()
+            image.close()
         }
+    }
+
+    /** Convert Android YUV_420_888 planes to the NV12 layout requested by the H.264 encoder. */
+    private fun yuv420ToNv12(image: Image): ByteArray {
+        val width = image.width
+        val height = image.height
+        val output = ByteArray(width * height * 3 / 2)
+        val planes = image.planes
+        val y = planes[0]
+        val u = planes[1]
+        val v = planes[2]
+        val yBuffer = y.buffer
+        val uBuffer = u.buffer
+        val vBuffer = v.buffer
+        var offset = 0
+        for (row in 0 until height) {
+            val rowStart = row * y.rowStride
+            for (col in 0 until width) output[offset++] = yBuffer.get(rowStart + col * y.pixelStride)
+        }
+        val chromaOffset = width * height
+        for (row in 0 until height / 2) {
+            val uRow = row * u.rowStride
+            val vRow = row * v.rowStride
+            for (col in 0 until width / 2) {
+                val index = chromaOffset + row * width + col * 2
+                output[index] = uBuffer.get(uRow + col * u.pixelStride)
+                output[index + 1] = vBuffer.get(vRow + col * v.pixelStride)
+            }
+        }
+        return output
     }
 
     private fun drainEncoder(endOfStream: Boolean) {
         val codec = encoder ?: return
-        if (endOfStream) codec.signalEndOfInputStream()
+        if (endOfStream) {
+            val inputIndex = codec.dequeueInputBuffer(10_000)
+            if (inputIndex >= 0) codec.queueInputBuffer(inputIndex, 0, 0, System.nanoTime() / 1000L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+        }
         var endDrainAttempts = 0
         while (true) {
             val outputIndex = codec.dequeueOutputBuffer(bufferInfo, if (endOfStream) 10_000 else 0)
@@ -294,7 +307,6 @@ class MegaFireCaptureService : Service() {
         try { drainEncoder(true) } catch (_: Exception) {}
         try { encoder?.stop() } catch (_: Exception) {}
         try { encoder?.release() } catch (_: Exception) {}; encoder = null
-        try { encoderSurface?.release() } catch (_: Exception) {}; encoderSurface = null
         try { if (muxerStarted) muxer?.stop() } catch (_: Exception) {}
         try { muxer?.release() } catch (_: Exception) {}; muxer = null
         muxerStarted = false

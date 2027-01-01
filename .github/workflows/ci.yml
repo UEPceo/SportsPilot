@@ -31,6 +31,29 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check research
       - run: pytest -q
+      - name: Build historical LaLiga archive
+        run: |
+          python -m sportspilot_research.openfootball_archive \
+            --from-season 2012-13 \
+            --to-season 2025-26 \
+            --output "$RUNNER_TEMP/la_liga_openfootball.jsonl"
+      - name: Run embargoed retrospective Poisson diagnostic
+        run: |
+          sportspilot-retrospective-report \
+            --input "$RUNNER_TEMP/la_liga_openfootball.jsonl" \
+            --output "$RUNNER_TEMP/la_liga_retrospective_report.json" \
+            --embargo-hours 48 \
+            --minimum-holdout 100 \
+            --holdout-fraction 0.3 \
+            --bootstrap-iterations 2000
+      - name: Publish retrospective diagnostic
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sportspilot-la-liga-retrospective-v${{ github.run_number }}
+          path: "$RUNNER_TEMP/la_liga_retrospective_report.json"
+          if-no-files-found: error
+          retention-days: 30
   android:
     runs-on: ubuntu-24.04
     steps:

@@ -115,12 +115,15 @@ fun MegaFireScreen() {
                         enabled = ocrTimestamp > lastConfirmedOcrTimestamp,
                         onClick = {
                             try {
-                                store.insert(MegaFireSpin(detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed"))
+                                val sessionId = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getString(MegaFireCaptureService.KEY_SESSION_ID, "unknown") ?: "unknown"
+                                val inserted = store.insert(MegaFireSpin(detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed", sessionId))
                                 lastConfirmedOcrTimestamp = ocrTimestamp
                                 context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit().putLong("confirmed_timestamp", ocrTimestamp).apply()
                                 spinCount = store.count()
-                                analyze()
-                                status = "Resultado OCR $detected confirmado y añadido al histórico"
+                                if (inserted) {
+                                    analyze()
+                                    status = "Resultado OCR $detected confirmado y añadido al histórico"
+                                } else status = "Resultado duplicado ignorado: no se altera el histórico"
                             } catch (e: Exception) { status = "No se pudo confirmar OCR: " + e.message }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -143,8 +146,11 @@ fun MegaFireScreen() {
                         status = "Entrada inválida: usa valores de 0 a 36."
                     } else {
                         try {
-                            store.insert(MegaFireSpin(p, fires.distinct(), System.currentTimeMillis(), 1.0, true, "manual"))
-                            pocket = ""; fire = ""; spinCount = store.count(); analyze()
+                            val inserted = store.insert(MegaFireSpin(p, fires.distinct(), System.currentTimeMillis(), 1.0, true, "manual"))
+                            if (inserted) {
+                                pocket = ""; fire = ""; spinCount = store.count(); analyze()
+                                status = "Tirada guardada"
+                            } else status = "Tirada duplicada ignorada"
                         } catch (e: Exception) { status = "No se pudo guardar: ${e.message}" }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Guardar tirada confirmada") }

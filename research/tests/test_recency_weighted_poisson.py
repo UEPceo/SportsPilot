@@ -78,3 +78,27 @@ def test_model_identity_isolated_by_competition_code():
 def test_recency_model_rejects_invalid_competition_code():
     with pytest.raises(ValueError, match="competition_code"):
         predict_1x2_recency_weighted(history(), 1, 2, AS_OF, competition_code="../PL")
+
+
+def test_recency_model_does_not_pool_other_competition_history():
+    mixed = history() + [
+        MatchResult(
+            row.match_id + 100,
+            row.utc_date,
+            row.status,
+            row.matchday,
+            row.home_team_id,
+            row.home_team,
+            row.away_team_id,
+            row.away_team,
+            row.home_goals,
+            row.away_goals,
+            row.last_updated,
+            "PL",
+        )
+        for row in history()
+    ]
+    pd_prediction = predict_1x2_recency_weighted(mixed, 1, 2, AS_OF, competition_code="PD")
+    pl_prediction = predict_1x2_recency_weighted(mixed, 1, 2, AS_OF, competition_code="PL")
+    assert pd_prediction.training_matches == pl_prediction.training_matches == 8
+    assert pd_prediction.probabilities == pytest.approx(pl_prediction.probabilities)

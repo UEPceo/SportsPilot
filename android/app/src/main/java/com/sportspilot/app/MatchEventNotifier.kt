@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import org.json.JSONObject
 
 /** Informational alerts derived only from newly persisted Bwin scoreboard states. */
 object MatchEventAlertClassifier {
@@ -41,8 +42,16 @@ object MatchEventAlertClassifier {
 object MatchEventNotifier {
     private const val CHANNEL_ID = "sportspilot_match_events_v1"
 
-    fun publish(context: Context, previous: InPlayEventStateRecord?, current: InPlayEventStateRecord) {
+    fun publish(
+        context: Context,
+        previous: InPlayEventStateRecord?,
+        current: InPlayEventStateRecord,
+        fixtureRawJson: String? = null
+    ) {
         val message = MatchEventAlertClassifier.message(previous, current) ?: return
+        val fixtureName = fixtureRawJson?.let { raw ->
+            runCatching { JSONObject(raw).optString("name").trim() }.getOrNull()
+        }?.takeIf { it.isNotBlank() } ?: "Partido en directo"
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -61,7 +70,7 @@ object MatchEventNotifier {
         }
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("SportsPilot · Actualización de partido")
+            .setContentTitle("SportsPilot · $fixtureName")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setAutoCancel(true)

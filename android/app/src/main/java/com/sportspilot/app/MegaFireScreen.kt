@@ -176,25 +176,42 @@ fun MegaFireScreen() {
                         val rows = mutableListOf<JSONObject>()
                         for (window in listOf(25, 50, 100, 250, 500)) {
                             for (picks in listOf(1, 3, 5, 7, 10)) {
-                                val config = JSONObject().apply {
-                                    put("spins", 1000); put("warmup", 100); put("picks", picks)
-                                    put("fire_min", 2); put("fire_max", 3)
-                                    put("seed", 20270101L); put("window_size", window)
+                                var totalHits = 0
+                                var totalFireHits = 0
+                                var winnerBaseline = 0.0
+                                var fireBaseline = 0.0
+                                for (seed in listOf(20270101L, 20270102L, 20270103L)) {
+                                    val config = JSONObject().apply {
+                                        put("spins", 1000); put("warmup", 100); put("picks", picks)
+                                        put("fire_min", 2); put("fire_max", 3)
+                                        put("seed", seed); put("window_size", window)
+                                    }
+                                    val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
+                                    if (result.has("error")) throw IllegalStateException(result.optString("error"))
+                                    totalHits += result.optInt("winner_hits")
+                                    totalFireHits += result.optInt("fire_hits")
+                                    winnerBaseline = result.optDouble("random_winner_baseline")
+                                    fireBaseline = result.optDouble("random_fire_baseline")
                                 }
-                                val result = JSONObject(RustEngine.simulateRoulette(config.toString()))
-                                if (result.has("error")) throw IllegalStateException(result.optString("error"))
-                                rows.add(result)
+                                rows.add(JSONObject().apply {
+                                    put("window_size", window); put("picks_per_spin", picks)
+                                    put("winner_hit_rate", totalHits / 3000.0)
+                                    put("fire_hit_rate", totalFireHits / 3000.0)
+                                    put("random_winner_baseline", winnerBaseline)
+                                    put("random_fire_baseline", fireBaseline)
+                                    put("winner_hits", totalHits); put("fire_hits", totalFireHits)
+                                })
                             }
                         }
                         simulationMatrix = rows
-                        simulationStatus = "Comparativa completada · 25 configuraciones · 25.000 tiradas evaluadas"
+                        simulationStatus = "Comparativa completada · 25 configuraciones · 3 semillas · 75.000 tiradas evaluadas"
                     } catch (e: Exception) {
                         simulationStatus = "Error en comparativa: " + e.message
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Comparar 25 configuraciones") }
                 Text(simulationStatus)
                 if (simulationMatrix.isNotEmpty()) {
-                    Text("Comparativa fuera de entrenamiento · 1.000 tiradas por configuración")
+                    Text("Comparativa agregada · 3 semillas independientes · 3.000 tiradas por configuración")
                     Text("Ventana · Selección · Acierto ganador · Referencia aleatoria · Acierto Fire")
                     simulationMatrix.forEach { row ->
                         Text(row.optInt("window_size").toString() + " · " + row.optInt("picks_per_spin") + " · " + "%.1f".format(row.optDouble("winner_hit_rate") * 100) + "% · " + "%.1f".format(row.optDouble("random_winner_baseline") * 100) + "% · " + "%.1f".format(row.optDouble("fire_hit_rate") * 100) + "%")

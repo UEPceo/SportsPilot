@@ -8,6 +8,7 @@ import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +67,18 @@ fun MegaFireScreen() {
                 putExtra(MegaFireCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(MegaFireCaptureService.EXTRA_DATA, result.data)
             }
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
-            status = "Grabación solicitada · comprueba la notificación de Android"
+            try {
+                context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit()
+                    .remove(MegaFireCaptureService.KEY_STARTUP_ERROR).apply()
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
+                status = "Grabación solicitada · comprueba la notificación de Android"
+            } catch (failure: Exception) {
+                Log.e("MegaFireScreen", "Unable to launch capture foreground service", failure)
+                val message = "${failure.javaClass.simpleName}: ${failure.message ?: "sin detalle"}"
+                context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(MegaFireCaptureService.KEY_STARTUP_ERROR, "lanzamiento: $message").apply()
+                status = "Android no ha podido iniciar la captura: $message"
+            }
         } else status = "Captura cancelada por el usuario"
     }
 
@@ -119,7 +130,12 @@ fun MegaFireScreen() {
                         } else {
                             manager.createScreenCaptureIntent()
                         }
-                        captureLauncher.launch(captureIntent)
+                        try {
+                            captureLauncher.launch(captureIntent)
+                        } catch (failure: Exception) {
+                            Log.e("MegaFireScreen", "Unable to request screen capture permission", failure)
+                            status = "No se pudo abrir el permiso de captura: ${failure.javaClass.simpleName}: ${failure.message}"
+                        }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación + superposición") }
                 Button(onClick = {

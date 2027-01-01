@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import exp, isfinite, log
 
+from .competitions import get_free_competition
 from .football_data import MatchResult
 
 
@@ -74,7 +75,7 @@ def predict_1x2_recency_weighted(
         raise ValueError("home and away team must differ")
     if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
         raise ValueError("competition_code must be a 2-5 character alphanumeric code")
-    competition_code = competition_code.upper()
+    competition_code = get_free_competition(competition_code).code
     if not isfinite(half_life_days) or half_life_days <= 0.0:
         raise ValueError("half_life_days must be positive")
     if not isfinite(prior_strength_matches) or prior_strength_matches <= 0.0:

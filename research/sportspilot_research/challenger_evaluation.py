@@ -158,7 +158,8 @@ def compare_poisson_challengers(
         ]
         try:
             baseline = predict_1x2_poisson_baseline(
-                history, target.home_team_id, target.away_team_id, target.utc_date
+                history, target.home_team_id, target.away_team_id, target.utc_date,
+                competition_code=competition_code,
             )
             challenger = predict_1x2_recency_weighted(
                 history,

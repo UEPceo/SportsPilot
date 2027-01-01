@@ -75,6 +75,8 @@ fun MegaFireScreen() {
         while (true) {
             spinCount = store.count()
             val prefs = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE)
+            val startupError = prefs.getString(MegaFireCaptureService.KEY_STARTUP_ERROR, "").orEmpty()
+            if (startupError.isNotBlank()) status = "Captura no iniciada: $startupError"
             val detectedAt = prefs.getLong(MegaFireCaptureService.KEY_TIMESTAMP, 0L)
             if (detectedAt > ocrTimestamp) {
                 ocrTimestamp = detectedAt

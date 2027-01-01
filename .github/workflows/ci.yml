@@ -51,7 +51,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sportspilot-la-liga-retrospective-v${{ github.run_number }}
-          path: "$RUNNER_TEMP/la_liga_retrospective_report.json"
+          path: ${{ runner.temp }}/la_liga_retrospective_report.json
           if-no-files-found: error
           retention-days: 30
   android:

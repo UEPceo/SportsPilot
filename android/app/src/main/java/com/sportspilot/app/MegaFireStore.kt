@@ -16,7 +16,7 @@ data class MegaFireSpin(
     val eventKey: String get() = "$sessionId:$timestampMs:$pocket:$source"
 }
 
-class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db", null, 2) {
+class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE spins(id INTEGER PRIMARY KEY AUTOINCREMENT,
             pocket INTEGER NOT NULL CHECK(pocket BETWEEN 0 AND 36), fire_numbers TEXT NOT NULL,

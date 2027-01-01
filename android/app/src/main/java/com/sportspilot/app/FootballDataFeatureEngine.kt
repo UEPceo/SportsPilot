@@ -32,7 +32,8 @@ data class FootballDataMatchEstimate(
     val homeRecentMatches: Int = 0,
     val awayRecentMatches: Int = 0,
     val sourceId: String = "football-data.org",
-    val modelId: String = "football_data_poisson_context_research_v2"
+    val modelId: String = "football_data_poisson_context_research_v2",
+    val competitionCode: String = "PD"
 ) {
     init {
         require(asOfMs > 0L && homeTeamId > 0L && awayTeamId > 0L && homeTeamId != awayTeamId)
@@ -69,14 +70,15 @@ object FootballDataFeatureEngine {
         targetFixtureId: String,
         asOfMs: Long,
         priorStrengthMatches: Double = 5.0,
-        maximumGoals: Int = 15
+        maximumGoals: Int = 15,
+        competitionCode: String = "PD"
     ): FootballDataMatchEstimate? {
         require(targetFixtureId.isNotBlank() && asOfMs > 0L)
         require(priorStrengthMatches.isFinite() && priorStrengthMatches > 0.0)
         require(maximumGoals in 5..20)
         return estimateFromRecords(
-            dao.fixturesForSport("soccer_spain_la_liga"), targetFixtureId, asOfMs,
-            priorStrengthMatches, maximumGoals
+            dao.fixturesForSport(FootballCompetitionRegistry.get(competitionCode).sportId), targetFixtureId, asOfMs,
+            priorStrengthMatches, maximumGoals, competitionCode
         )
     }
 
@@ -85,14 +87,17 @@ object FootballDataFeatureEngine {
         targetFixtureId: String,
         asOfMs: Long,
         priorStrengthMatches: Double = 5.0,
-        maximumGoals: Int = 15
+        maximumGoals: Int = 15,
+        competitionCode: String = "PD"
     ): FootballDataMatchEstimate? {
         require(targetFixtureId.isNotBlank() && asOfMs > 0L)
         require(priorStrengthMatches.isFinite() && priorStrengthMatches > 0.0)
         require(maximumGoals in 5..20)
         val targetRecord = fixtures.singleOrNull { it.fixtureId == targetFixtureId } ?: return null
         if (targetRecord.lastSeenAtMs > asOfMs) return null
+        val competition = FootballCompetitionRegistry.get(competitionCode)
         val target = parseTarget(targetRecord.rawJson) ?: return null
+        if (target.competitionCode != competition.code) return null
         if (target.kickoffMs <= asOfMs || target.homeId <= 0L || target.awayId <= 0L ||
             target.homeId == target.awayId) return null
 
@@ -102,7 +107,7 @@ object FootballDataFeatureEngine {
         val windowStart = asOfMs - HISTORY_WINDOW_MS
         val history = fixtures.asSequence()
             .filter { it.fixtureId != targetFixtureId && it.lastSeenAtMs <= asOfMs }
-            .mapNotNull { parseResult(it.rawJson) }
+            .mapNotNull { parseResult(it.rawJson, competition.code) }
             .filter { it.kickoffMs in windowStart until asOfMs }
             .sortedBy { it.kickoffMs }
             .toList()
@@ -196,13 +201,15 @@ object FootballDataFeatureEngine {
             homeRestDays = restDays(home),
             awayRestDays = restDays(away),
             homeRecentMatches = homeRecent.size,
-            awayRecentMatches = awayRecent.size
+            awayRecentMatches = awayRecent.size,
+            modelId = "football_data_poisson_context_research_v2:${competition.code}",
+            competitionCode = competition.code
         )
     }
 
     private data class Target(
         val kickoffMs: Long, val homeId: Long, val awayId: Long,
-        val homeName: String, val awayName: String
+        val homeName: String, val awayName: String, val competitionCode: String
     )
 
     private fun parseTarget(raw: String): Target? = runCatching {
@@ -211,14 +218,15 @@ object FootballDataFeatureEngine {
         Target(
             kickoff, json.optLong("homeTeamId", -1L), json.optLong("awayTeamId", -1L),
             json.optString("homeTeam").takeIf { it.isNotBlank() } ?: "Local",
-            json.optString("awayTeam").takeIf { it.isNotBlank() } ?: "Visitante"
+            json.optString("awayTeam").takeIf { it.isNotBlank() } ?: "Visitante",
+            json.optString("competition", "PD")
         )
     }.getOrNull()
 
-    private fun parseResult(raw: String): Result? = runCatching {
+    private fun parseResult(raw: String, competitionCode: String): Result? = runCatching {
         val json = JSONObject(raw)
         if (json.optString("provider") != "football-data.org" ||
-            json.optString("competition") != "PD" || json.optString("status") != "FINISHED") return null
+            json.optString("competition") != competitionCode || json.optString("status") != "FINISHED") return null
         val kickoff = java.time.Instant.parse(json.getString("utcDate")).toEpochMilli()
         val homeId = json.optLong("homeTeamId", -1L)
         val awayId = json.optLong("awayTeamId", -1L)

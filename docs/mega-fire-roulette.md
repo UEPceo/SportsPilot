@@ -9,9 +9,10 @@ This feature is scoped to the Mega Fire Blaze Roulette table at Bwin. It is an o
 - Confirmed observations only enter the frequency and chi-square analysis. Invalid pockets are rejected.
 - Per-pocket counts, observed rates, Wilson intervals, standardized deviations and an exploratory chi-square goodness-of-fit p-value.
 - Base straight-up expected return uses the published 29:1 payout and is explicitly labelled as excluding Fire feature bonuses.
-- Android MediaProjection recording to an app-private MP4 file after explicit per-session system consent.
-- Optional system overlay with observed frequency leaders and a clear non-prediction warning.
-- Manual result entry and Fire-number entry are available for validated data collection.
+- Android MediaProjection capture after explicit per-session system consent, using one virtual display (required on Android 14+) feeding both on-device OCR and an H.264/MP4 encoder.
+- On-device ML Kit OCR scans labelled latest-result lines; a candidate is exposed with OCR confidence and source text, but is not written to the confirmed history until the operator approves it.
+- Optional system overlay refreshes the confirmed frequency leaders and current OCR candidate, with a clear non-prediction warning.
+- Manual result entry and Fire-number entry remain available for validated data collection.
 
 ## Statistical interpretation
 
@@ -21,7 +22,8 @@ The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (ap
 
 ## Known gaps / acceptance gates
 
-- Live OCR recognition of the roulette result is not yet wired into the recorder. Until then, observations are entered manually and marked confirmed only after operator review.
+- OCR is wired end-to-end, but the result parser currently requires a visible label such as “último resultado”, “número ganador” or “last number” on the same text line as the number. Bwin's exact UI layout must be validated on the target device; a screenshot is needed to tune parsing/ROI if the label and number are separated.
+- OCR candidates remain pending until user confirmation; fully automatic acceptance is intentionally not enabled because false positives would corrupt the sample.
 - Fire-feature event and multiplier capture are not yet modelled as a complete payout ledger. The base straight-up EV is not a full-game EV.
 - Recording/overlay must be validated on the target Samsung device and against Bwin's actual in-app/browser rendering. Protected surfaces may appear black or be omitted by Android.
 - The MP4 currently resides in SportsPilot's app-private external files directory. Export/share UX is a follow-up.

@@ -42,3 +42,13 @@ The simulation now supports a rolling lookback window. Each evaluated spin's can
 The Android comparison panel evaluates 25 configurations: pick counts 1, 3, 5, 7 and 10 crossed with windows 25, 50, 100, 250 and 500. Each configuration runs 100 warm-up spins and 1,000 evaluated spins with the same deterministic seed, so candidate configurations see the same synthetic winner/Fire sequence (paired comparison). Results must be compared to each configuration's own random baseline, not to raw hit rates across different pick counts. This remains a single-seed exploratory comparison; robust conclusions require multiple independent seeds and untouched holdout sequences.
 
 The simulator is a null model. A historical-frequency strategy should not deliver stable out-of-sample lift on independent uniform outcomes. A higher observed rate in one 1,000-spin run can be ordinary sampling noise; use Wilson intervals and independent seeds before changing the production selector.
+
+
+## Bias-search protocol (prospective)
+The null benchmark is not evidence about the real Bwin wheel. Real-world bias screening uses only confirmed, deduplicated observations from the same table/session identity and preserves chronological order. Do not mix tables, game variants, sessions with unknown resets, OCR candidates, or unconfirmed outcomes.
+
+The current global Pearson chi-square screen is only reported when every expected pocket count is at least five (at least 185 confirmed spins for 37 pockets). Its p-value is exploratory: it does not identify a predictive pocket and does not correct for repeated looks at the data. A low p-value in a repeatedly inspected rolling sample is not sufficient to bet.
+
+Pre-register a fixed discovery batch and a separate confirmation batch before examining results. Screen the discovery batch once; if it suggests non-uniformity, freeze the candidate hypothesis and test it on a later untouched batch. Require effect size, uncertainty, operational stability and prospective replication. Do not rank 37 pockets and then report the most extreme one without multiplicity correction. Never use the same sample both to discover and confirm a bias.
+
+The UI must continue to label frequency leaders as descriptive. No number is promoted to a suggested bet from historical counts alone. An exploitable bias claim requires a persistent, independently replicated physical/mechanical or RNG deviation and a complete net-payoff model including the Fire rules, stake limits and all costs.

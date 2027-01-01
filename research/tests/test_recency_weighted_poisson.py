@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from sportspilot_research.recency_weighted_poisson import predict_1x2_recency_weighted
 from sportspilot_research.football_data import MatchResult
+from sportspilot_research.recency_weighted_poisson import predict_1x2_recency_weighted
 
 
 AS_OF = datetime(2026, 12, 31, 12, tzinfo=UTC)

@@ -47,8 +47,6 @@ class MegaFireCaptureService : Service() {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     private var lastOcrAt = 0L
     private var lastVideoFrameAt = 0L
-    private var lastDetectedNumber = -1
-    private var lastDetectionSavedAt = 0L
     private var lastHistorySignature = ""
     private var latestOcrLabel = "Esperando resultado reconocido"
     private var overlay: TextView? = null
@@ -184,8 +182,6 @@ class MegaFireCaptureService : Service() {
                             latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · historial Bwin"
                             if (signature != lastHistorySignature && signature.isNotBlank()) {
                                 lastHistorySignature = signature
-                                lastDetectedNumber = number
-                                lastDetectionSavedAt = timestamp
                                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                     .putInt(KEY_NUMBER, number).putFloat(KEY_CONFIDENCE, confidence)
                                     .putLong(KEY_TIMESTAMP, timestamp).putString(KEY_SOURCE_TEXT, label.take(120))
@@ -284,7 +280,7 @@ class MegaFireCaptureService : Service() {
             val confidence = element.confidence.coerceIn(0f, 1f).takeIf { it > 0f } ?: 0.5f
             candidates.add(box.left to Triple(number, confidence, token))
         }
-        return candidates.sortedBy { it.first }.map { it.second }.distinctBy { it.first }.take(12)
+        return candidates.sortedBy { it.first }.map { it.second }.take(12)
     }
 
     /** Large glyphs in the upper video panel are the Fire reveal; static grid cells are smaller. */

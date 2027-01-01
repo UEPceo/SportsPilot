@@ -119,7 +119,8 @@ fun MegaFireScreen() {
                     Text("Informe estadístico", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                     Text("Muestra válida: ${result.optInt("spins")} · excluidas: ${result.optInt("excluded_unconfirmed")}")
                     Text("Probabilidad teórica por número: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
-                    Text("Chi-cuadrado: ${"%.3f".format(result.optDouble("chi_square"))} · p exploratorio: ${"%.4f".format(result.optDouble("chi_square_p_value"))}")
+                    val pValue = if (result.isNull("chi_square_p_value")) "no disponible (muestra insuficiente)" else "%.4f".format(result.optDouble("chi_square_p_value"))
+                    Text("Chi-cuadrado: ${"%.3f".format(result.optDouble("chi_square"))} · p exploratorio: $pValue")
                     Text("EV base del pleno a 29:1: ${"%.2f".format(result.optDouble("base_straight_up_net_ev") * 100)}% (sin bonificaciones Fire)")
                     val stats = result.optJSONArray("number_stats")
                     val top = (0 until (stats?.length() ?: 0)).mapNotNull { i ->

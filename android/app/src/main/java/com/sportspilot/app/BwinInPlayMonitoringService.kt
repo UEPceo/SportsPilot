@@ -124,8 +124,12 @@ class BwinInPlayMonitoringService : Service() {
                                 is InPlayIngestResult.Stored -> {
                                     val current = dao.inPlayEventStateByEvidenceId(result.stateEvidenceId)
                                     if (current != null) {
+                                        val fixtureJson = dao.fixtureById(current.eventId)?.rawJson
                                         MatchEventNotifier.publish(
-                                            this@BwinInPlayMonitoringService, previous, current
+                                            this@BwinInPlayMonitoringService,
+                                            previous,
+                                            current,
+                                            fixtureJson
                                         )
                                     }
                                 }

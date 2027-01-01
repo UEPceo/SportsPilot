@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 
 BASE_URL = "https://api.football-data.org/v4"
-COMPETITION_CODE = "PD"
+DEFAULT_COMPETITION_CODE = "PD"
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ def _default_transport(url: str, headers: Mapping[str, str], timeout: float) -> 
 
 
 class FootballDataClient:
-    """Read-only LaLiga client with a fail-closed sliding-window request budget."""
+    """Read-only multi-competition client with a fail-closed request budget."""
 
     def __init__(
         self,
@@ -115,11 +115,15 @@ class FootballDataClient:
         timeout_seconds: float = 10.0,
         requests_per_minute: int = 10,
         clock: Callable[[], float] = time.monotonic,
+        competition_code: str = DEFAULT_COMPETITION_CODE,
     ) -> None:
         if not token.strip():
             raise ValueError("football-data.org token is required")
         if timeout_seconds <= 0 or requests_per_minute <= 0:
             raise ValueError("timeout and request budget must be positive")
+        if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
+            raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+        self.competition_code = competition_code.upper()
         self._token = token.strip()
         self._transport = transport
         self._timeout = timeout_seconds
@@ -151,7 +155,7 @@ class FootballDataClient:
         if not 2000 <= season_start_year <= 2100:
             raise ValueError("invalid season start year")
         payload = self._get(
-            f"/competitions/{COMPETITION_CODE}/standings", {"season": str(season_start_year)}
+            f"/competitions/{self.competition_code}/standings", {"season": str(season_start_year)}
         )
         blocks = payload.get("standings")
         if not isinstance(blocks, list):
@@ -199,7 +203,7 @@ class FootballDataClient:
             params["dateFrom"] = date_from.isoformat()
         if date_to:
             params["dateTo"] = date_to.isoformat()
-        payload = self._get(f"/competitions/{COMPETITION_CODE}/matches", params)
+        payload = self._get(f"/competitions/{self.competition_code}/matches", params)
         rows = payload.get("matches")
         if not isinstance(rows, list):
             raise TypeError("matches response is missing matches")

@@ -368,6 +368,13 @@ private fun FootballResearchScanCard() {
                             "Modelo ${estimate.modelId} · muestra ${estimate.trainingMatches} partidos",
                             style = MaterialTheme.typography.labelSmall
                         )
+                        Text(
+                            "Estadísticas: xG ${"%.2f".format(java.util.Locale.US, estimate.expectedHomeGoals)}–${"%.2f".format(java.util.Locale.US, estimate.expectedAwayGoals)} · " +
+                                "forma (pts/partido) ${"%.2f".format(java.util.Locale.US, estimate.homeRecentPointsPerMatch)}–${"%.2f".format(java.util.Locale.US, estimate.awayRecentPointsPerMatch)} · " +
+                                "dif. gol/partido ${"%.2f".format(java.util.Locale.US, estimate.homeRecentGoalDifferencePerMatch)}–${"%.2f".format(java.util.Locale.US, estimate.awayRecentGoalDifferencePerMatch)} · " +
+                                "descanso ${"%.1f".format(java.util.Locale.US, estimate.homeRestDays)}–${"%.1f".format(java.util.Locale.US, estimate.awayRestDays)} días",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                         val evaluation = row.evaluation
                         if (evaluation == null) {
                             Text("Pendiente de consulta de mercado.", style = MaterialTheme.typography.bodySmall)
@@ -378,6 +385,27 @@ private fun FootballResearchScanCard() {
                                 "Consenso: ${evaluation.sourceCount} bookmakers (${evaluation.sourceNames.joinToString()})",
                                 style = MaterialTheme.typography.labelSmall
                             )
+                            val bestCandidate = evaluation.opportunities
+                                .filter { it.status == "research_candidate" }
+                                .maxByOrNull { it.referenceEv }
+                            if (bestCandidate != null) {
+                                Text(
+                                    "Recomendación preliminar: estudiar ${bestCandidate.selection} · cuota de referencia ${"%.2f".format(java.util.Locale.US, bestCandidate.referenceOdds)} · edge ${"%+.2f".format(java.util.Locale.US, bestCandidate.edge * 100.0)} pp · EV indicativo ${"%+.2f".format(java.util.Locale.US, bestCandidate.referenceEv * 100.0)}%.",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "No es una apuesta validada ni una orden de ejecución: el modelo sigue en fase de investigación y la cuota no es Bwin.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            } else {
+                                Text(
+                                    "Recomendación: NO APOSTAR · ninguna selección supera simultáneamente los umbrales de edge y EV de referencia.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
                             evaluation.opportunities.forEach { opportunity ->
                                 val candidate = opportunity.status == "research_candidate"
                                 Text(

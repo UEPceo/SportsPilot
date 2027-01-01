@@ -264,15 +264,22 @@ class MegaFireCaptureService : Service() {
     private fun findResultCandidate(text: Text): Triple<Int, Float, String>? {
         val keyword = Regex("(?i)(últim[oa]|resultado|número ganador|ganador|last\\s+number|winning\\s+number|last\\s+result)")
         val numberPattern = Pattern.compile("(?<![0-9])([0-9]{1,2})(?![0-9])")
-        for (line in text.textBlocks.flatMap { it.lines }) {
-            if (!keyword.containsMatchIn(line.text)) continue
-            val matcher = numberPattern.matcher(line.text)
-            val values = mutableListOf<Int>()
-            while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(values::add)
-            val distinct = values.distinct()
-            if (distinct.size == 1) {
-                val confidence = line.confidence.coerceIn(0f, 1f)
-                return Triple(distinct.first(), if (confidence > 0f) confidence else 0.5f, line.text.trim())
+        for (block in text.textBlocks) {
+            val lines = block.lines
+            for (index in lines.indices) {
+                val labelLine = lines[index]
+                if (!keyword.containsMatchIn(labelLine.text)) continue
+                val possibleLines = listOfNotNull(labelLine, lines.getOrNull(index + 1))
+                for (candidateLine in possibleLines) {
+                    val matcher = numberPattern.matcher(candidateLine.text)
+                    val values = mutableListOf<Int>()
+                    while (matcher.find()) matcher.group(1)?.toIntOrNull()?.takeIf { it in 0..36 }?.let(values::add)
+                    val distinct = values.distinct()
+                    if (distinct.size == 1) {
+                        val confidence = candidateLine.confidence.coerceIn(0f, 1f)
+                        return Triple(distinct.first(), if (confidence > 0f) confidence else 0.5f, candidateLine.text.trim())
+                    }
+                }
             }
         }
         return null

@@ -44,6 +44,7 @@ pub struct Analysis {
     pub theoretical_probability: f64,
     pub base_straight_up_net_ev: f64,
     pub fire_observations: usize,
+    pub edge_screen: EdgeScreen,
     pub note: String,
 }
 
@@ -116,12 +117,29 @@ fn ln_gamma(z: f64) -> f64 {
     0.5*(2.0*std::f64::consts::PI).ln() + (zm+0.5)*t.ln()-t+x.ln()
 }
 
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EdgeScreen {
+    pub status: String,
+    pub candidate_number: Option<u8>,
+    pub discovery_spins: usize,
+    pub holdout_spins: usize,
+    pub holdout_hits: usize,
+    pub holdout_rate: f64,
+    pub holdout_wilson_low: f64,
+    pub holdout_wilson_high: f64,
+    pub conservative_straight_up_net_ev: f64,
+    pub actionable: bool,
+    pub reason: String,
+}
+
 pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
     let mut counts = vec![0_u64; POCKETS];
     let mut fire = vec![0_u64; POCKETS];
     let mut accepted = 0_usize;
     let mut excluded = 0_usize;
     let mut fire_observations = 0_usize;
+    let mut chronological = Vec::<u8>::new();
 
     for s in spins {
         if s.pocket as usize >= POCKETS { return Err("pocket_out_of_range"); }
@@ -130,6 +148,7 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
             continue;
         }
         counts[s.pocket as usize] += 1;
+        chronological.push(s.pocket);
         accepted += 1;
         let mut seen = [false; POCKETS];
         for n in &s.fire_numbers {
@@ -154,6 +173,38 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
     // Pearson chi-square asymptotics are not reported when any expected cell count is < 5.
     let chi_valid = expected >= 5.0;
     let p_value = if chi_valid { Some(gamma_q(18.0, chi/2.0)) } else { None };
+    // Chronological discovery/holdout split: choose one candidate on the first half,
+    // then evaluate that frozen candidate only on the later untouched half.
+    // The holdout is not used to rank candidates or tune parameters.
+    let split = chronological.len() / 2;
+    let discovery = &chronological[..split];
+    let holdout = &chronological[split..];
+    let mut discovery_counts = [0_u64; POCKETS];
+    for pocket in discovery { discovery_counts[*pocket as usize] += 1; }
+    let candidate = (0..POCKETS)
+        .max_by(|a,b| discovery_counts[*a].cmp(&discovery_counts[*b]).then_with(|| b.cmp(a)));
+    let (candidate_hits, holdout_low, holdout_high, holdout_rate) = if let Some(number) = candidate {
+        let hits = holdout.iter().filter(|p| **p as usize == number).count() as u64;
+        let (lo, hi) = wilson(hits, holdout.len() as u64);
+        (hits as usize, lo, hi, if holdout.is_empty() { 0.0 } else { hits as f64 / holdout.len() as f64 })
+    } else { (0, 0.0, 1.0, 0.0) };
+    // A straight-up at 29:1 needs p > 1/30 to have positive gross EV.
+    // This screen is deliberately non-actionable: a historical split is not prospective replication.
+    let edge_screen = EdgeScreen {
+        status: if discovery.len() >= 500 && holdout.len() >= 1_000 && holdout_low > 1.0/30.0 {
+            "candidate_requires_prospective_replication".to_string()
+        } else { "no_bet_insufficient_evidence".to_string() },
+        candidate_number: candidate.map(|n| n as u8),
+        discovery_spins: discovery.len(),
+        holdout_spins: holdout.len(),
+        holdout_hits: candidate_hits,
+        holdout_rate,
+        holdout_wilson_low: holdout_low,
+        holdout_wilson_high: holdout_high,
+        conservative_straight_up_net_ev: 30.0 * holdout_low - 1.0,
+        actionable: false,
+        reason: "A discovery/holdout split can screen one frozen candidate, but cannot authorize a bet. Require a pre-registered prospective replication on later untouched spins, stable table/session identity, verified payout rules and complete Fire-feature EV.".to_string(),
+    };
     let number_stats = (0..POCKETS).map(|i| {
         let c = counts[i];
         let (lo,hi) = wilson(c, accepted as u64);
@@ -174,6 +225,7 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
         // Playtech's stated 29:1 straight-up payout; excludes Fire feature payouts.
         base_straight_up_net_ev: 30.0*p0-1.0,
         fire_observations,
+        edge_screen,
         note: "Descriptive only. Past frequency does not alter the next spin probability. P-value is exploratory and must be adjusted for repeated testing; Fire feature EV is not included.".to_string(),
     })
 }
@@ -197,6 +249,29 @@ mod tests {
         assert_eq!(a.spins,1); assert_eq!(a.excluded_unconfirmed,1);
         assert_eq!(a.pocket_counts[7],1); assert_eq!(a.fire_counts[12],1);
         assert!(a.chi_square_p_value.is_none());
+    }
+
+    #[test]
+    fn discovery_holdout_never_authorizes_bet_without_prospective_replication() {
+        let mut data = Vec::new();
+        // Strong artificial pocket-7 bias in both halves, used only to test the screen.
+        for i in 0..4_000 {
+            let pocket = if i % 2 == 0 { 7 } else { (i % 36) as u8 };
+            data.push(spin(pocket));
+        }
+        let a = analyze(&data).unwrap();
+        assert_eq!(a.edge_screen.candidate_number, Some(7));
+        assert!(a.edge_screen.holdout_spins >= 1_000);
+        assert!(a.edge_screen.holdout_wilson_low > 1.0/30.0);
+        assert!(!a.edge_screen.actionable);
+        assert_eq!(a.edge_screen.status, "candidate_requires_prospective_replication");
+    }
+
+    #[test]
+    fn insufficient_sample_never_produces_actionable_recommendation() {
+        let a = analyze(&(0..100).map(|i| spin((i % 37) as u8)).collect::<Vec<_>>()).unwrap();
+        assert_eq!(a.edge_screen.status, "no_bet_insufficient_evidence");
+        assert!(!a.edge_screen.actionable);
     }
     #[test] fn invalid_pocket_is_rejected() {
         assert_eq!(analyze(&[spin(37)]).unwrap_err(),"pocket_out_of_range");

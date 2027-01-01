@@ -34,3 +34,11 @@ The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (ap
 ## Android permissions and lifecycle
 
 MediaProjection requires Android's per-session consent and a foreground service of type `mediaProjection`. The user can stop capture through the persistent notification or Android's system projection controls. Overlay display separately requires the user-granted `SYSTEM_ALERT_WINDOW` special access. Capture and overlay are optional and can run without automatic betting or remote transmission.
+
+
+## Simulation benchmark protocol (v2)
+The simulation now supports a rolling lookback window. Each evaluated spin's candidate set is selected using only outcomes available before that spin; after evaluation, the new winner is added and the oldest observation is removed when the configured window is exceeded. This prevents look-ahead leakage.
+
+The Android comparison panel evaluates 25 configurations: pick counts 1, 3, 5, 7 and 10 crossed with windows 25, 50, 100, 250 and 500. Each configuration runs 100 warm-up spins and 1,000 evaluated spins with the same deterministic seed, so candidate configurations see the same synthetic winner/Fire sequence (paired comparison). Results must be compared to each configuration's own random baseline, not to raw hit rates across different pick counts. This remains a single-seed exploratory comparison; robust conclusions require multiple independent seeds and untouched holdout sequences.
+
+The simulator is a null model. A historical-frequency strategy should not deliver stable out-of-sample lift on independent uniform outcomes. A higher observed rate in one 1,000-spin run can be ordinary sampling noise; use Wilson intervals and independent seeds before changing the production selector.

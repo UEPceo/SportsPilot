@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -284,7 +285,7 @@ private fun FootballResearchScanCard() {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("Escáner multi-liga · probabilidades y cuotas de referencia", style = MaterialTheme.typography.titleMedium)
             Row(
-                Modifier.fillMaxWidth().then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FootballCompetitionRegistry.priority.forEach { competition ->

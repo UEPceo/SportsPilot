@@ -96,6 +96,7 @@ object FootballDataFeatureEngine {
         val targetRecord = fixtures.singleOrNull { it.fixtureId == targetFixtureId } ?: return null
         if (targetRecord.lastSeenAtMs > asOfMs) return null
         val competition = FootballCompetitionRegistry.get(competitionCode)
+        if (targetRecord.sportId != competition.sportId) return null
         val target = parseTarget(targetRecord.rawJson) ?: return null
         if (target.competitionCode != competition.code) return null
         if (target.kickoffMs <= asOfMs || target.homeId <= 0L || target.awayId <= 0L ||

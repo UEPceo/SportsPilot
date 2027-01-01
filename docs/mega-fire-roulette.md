@@ -10,7 +10,7 @@ This feature is scoped to the Mega Fire Blaze Roulette table at Bwin. It is an o
 - Per-pocket counts, observed rates, Wilson intervals, standardized deviations and an exploratory chi-square goodness-of-fit p-value.
 - Base straight-up expected return uses the published 29:1 payout and is explicitly labelled as excluding Fire feature bonuses.
 - Android MediaProjection capture after explicit per-session system consent, using one virtual display (required on Android 14+) feeding both on-device OCR and an H.264/MP4 encoder.
-- On-device ML Kit OCR scans labelled latest-result lines and adjacent number lines, plus labelled Fire-number lines; a candidate winner and detected Fire numbers are exposed with OCR confidence and source text, but are not written to the confirmed history until the operator approves them.
+- On-device ML Kit OCR is tuned to the supplied Bwin screenshots: it reads the bottom horizontal history strip (leftmost item = newest settled result, then older results left-to-right) and the large Fire reveal glyphs in the upper central video panel. It uses normalized screen regions and element bounding boxes rather than generic text labels. The newest result, ordered history signature and Fire candidates are exposed for operator confirmation.
 - Optional system overlay refreshes the confirmed frequency leaders and current OCR candidate, with a clear non-prediction warning.
 - Manual result entry and Fire-number entry remain available for validated data collection.
 
@@ -22,7 +22,7 @@ The straight-up net EV at 29:1, excluding Fire bonuses, is 30/37 - 1 = -7/37 (ap
 
 ## Known gaps / acceptance gates
 
-- OCR is wired end-to-end, but the result parser currently requires a visible label such as “último resultado”, “número ganador” or “last number” on the same text line as the number. Bwin's exact UI layout must be validated on the target device; a screenshot is needed to tune parsing/ROI if the label and number are separated.
+- OCR region coordinates are calibrated from the three supplied 709×1536 Bwin screenshots. The bottom history strip is read at approximately 80.5–87.5% of screen height; the newest item is the leftmost number. Fire candidates are read from large glyphs in the upper central reveal panel. Browser zoom, orientation, display scaling, or a Bwin UI redesign can shift these regions; physical-device validation remains required.
 - OCR candidates remain pending until user confirmation; fully automatic acceptance is intentionally not enabled because false positives would corrupt the sample.
 - Fire-feature event and multiplier capture are not yet modelled as a complete payout ledger. The base straight-up EV is not a full-game EV.
 - Recording/overlay must be validated on the target Samsung device and against Bwin's actual in-app/browser rendering. Protected surfaces may appear black or be omitted by Android.

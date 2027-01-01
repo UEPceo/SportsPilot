@@ -10,7 +10,7 @@ This feature is scoped to the Mega Fire Blaze Roulette table at Bwin. It is an o
 - Per-pocket counts, observed rates, Wilson intervals, standardized deviations and an exploratory chi-square goodness-of-fit p-value.
 - Base straight-up expected return uses the published 29:1 payout and is explicitly labelled as excluding Fire feature bonuses.
 - Android MediaProjection capture after explicit per-session system consent, using one virtual display (required on Android 14+) feeding both on-device OCR and an H.264/MP4 encoder.
-- On-device ML Kit OCR scans labelled latest-result lines; a candidate is exposed with OCR confidence and source text, but is not written to the confirmed history until the operator approves it.
+- On-device ML Kit OCR scans labelled latest-result lines and adjacent number lines, plus labelled Fire-number lines; a candidate winner and detected Fire numbers are exposed with OCR confidence and source text, but are not written to the confirmed history until the operator approves them.
 - Optional system overlay refreshes the confirmed frequency leaders and current OCR candidate, with a clear non-prediction warning.
 - Manual result entry and Fire-number entry remain available for validated data collection.
 

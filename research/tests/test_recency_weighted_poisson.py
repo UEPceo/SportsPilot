@@ -69,7 +69,15 @@ def test_recency_model_rejects_missing_venue_history_and_invalid_parameters():
 
 
 def test_model_identity_isolated_by_competition_code():
-    prediction = predict_1x2_recency_weighted(history(), 1, 2, AS_OF, competition_code="PL")
+    pl_history = [
+        MatchResult(
+            row.match_id, row.utc_date, row.status, row.matchday,
+            row.home_team_id, row.home_team, row.away_team_id, row.away_team,
+            row.home_goals, row.away_goals, row.last_updated, "PL"
+        )
+        for row in history()
+    ]
+    prediction = predict_1x2_recency_weighted(pl_history, 1, 2, AS_OF, competition_code="PL")
     assert prediction.competition_code == "PL"
     assert prediction.model_id == "poisson_venue_recency_challenger_v1:PL"
 

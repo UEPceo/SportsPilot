@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from threading import Lock
 from typing import Any
+
+from .competitions import get_free_competition
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -124,7 +126,7 @@ class FootballDataClient:
             raise ValueError("timeout and request budget must be positive")
         if not competition_code.isalnum() or not 2 <= len(competition_code) <= 5:
             raise ValueError("competition_code must be a 2-5 character alphanumeric code")
-        self.competition_code = competition_code.upper()
+        self.competition_code = get_free_competition(competition_code).code
         self._token = token.strip()
         self._transport = transport
         self._timeout = timeout_seconds
@@ -132,6 +134,13 @@ class FootballDataClient:
         self._calls: deque[float] = deque()
         self._lock = Lock()
         self._limit = requests_per_minute
+
+    def _resolve_competition_code(self, code: str | None) -> str:
+        if code is None:
+            return self.competition_code
+        if not code.isalnum() or not 2 <= len(code) <= 5:
+            raise ValueError("competition_code must be a 2-5 character alphanumeric code")
+        return get_free_competition(code).code
 
     def _get(self, path: str, params: Mapping[str, str]) -> Mapping[str, Any]:
         if not path.startswith("/") or "://" in path or ".." in path:
@@ -152,11 +161,14 @@ class FootballDataClient:
             raise TypeError("football-data.org returned a non-object payload")
         return payload
 
-    def get_standings(self, season_start_year: int = 2026) -> tuple[LeagueStanding, ...]:
+    def get_standings(
+        self, season_start_year: int = 2026, *, competition_code: str | None = None
+    ) -> tuple[LeagueStanding, ...]:
+        code = self._resolve_competition_code(competition_code)
         if not 2000 <= season_start_year <= 2100:
             raise ValueError("invalid season start year")
         payload = self._get(
-            f"/competitions/{self.competition_code}/standings", {"season": str(season_start_year)}
+            f"/competitions/{code}/standings", {"season": str(season_start_year)}
         )
         blocks = payload.get("standings")
         if not isinstance(blocks, list):
@@ -194,7 +206,10 @@ class FootballDataClient:
         season_start_year: int = 2026,
         date_from: date | None = None,
         date_to: date | None = None,
+        *,
+        competition_code: str | None = None,
     ) -> tuple[MatchResult, ...]:
+        code = self._resolve_competition_code(competition_code)
         if not 2000 <= season_start_year <= 2100:
             raise ValueError("invalid season start year")
         if date_from and date_to and date_from > date_to:
@@ -204,7 +219,7 @@ class FootballDataClient:
             params["dateFrom"] = date_from.isoformat()
         if date_to:
             params["dateTo"] = date_to.isoformat()
-        payload = self._get(f"/competitions/{self.competition_code}/matches", params)
+        payload = self._get(f"/competitions/{code}/matches", params)
         rows = payload.get("matches")
         if not isinstance(rows, list):
             raise TypeError("matches response is missing matches")
@@ -228,7 +243,7 @@ class FootballDataClient:
                 home_goals=_int(full.get("home"), "score.home", optional=True),
                 away_goals=_int(full.get("away"), "score.away", optional=True),
                 last_updated=_timestamp(row.get("lastUpdated"), "lastUpdated"),
-                competition_code=self.competition_code,
+                competition_code=code,
             ))
         return tuple(sorted(result, key=lambda match: (match.utc_date, match.match_id)))
 

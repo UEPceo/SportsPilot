@@ -39,6 +39,11 @@ fun MegaFireScreen() {
     var report by remember { mutableStateOf<JSONObject?>(null) }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
+    var ocrNumber by remember { mutableStateOf<Int?>(null) }
+    var ocrConfidence by remember { mutableStateOf(0f) }
+    var ocrTimestamp by remember { mutableStateOf(0L) }
+    var ocrSource by remember { mutableStateOf("") }
+    var lastConfirmedOcrTimestamp by remember { mutableStateOf(0L) }
 
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -53,7 +58,18 @@ fun MegaFireScreen() {
     }
 
     LaunchedEffect(Unit) {
-        while (true) { spinCount = store.count(); delay(2500) }
+        while (true) {
+            spinCount = store.count()
+            val prefs = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE)
+            val detectedAt = prefs.getLong(MegaFireCaptureService.KEY_TIMESTAMP, 0L)
+            if (detectedAt > ocrTimestamp) {
+                ocrTimestamp = detectedAt
+                ocrNumber = prefs.getInt(MegaFireCaptureService.KEY_NUMBER, -1).takeIf { it in 0..36 }
+                ocrConfidence = prefs.getFloat(MegaFireCaptureService.KEY_CONFIDENCE, 0f)
+                ocrSource = prefs.getString(MegaFireCaptureService.KEY_SOURCE_TEXT, "").orEmpty()
+            }
+            delay(1000)
+        }
     }
 
     fun analyze() {
@@ -85,6 +101,23 @@ fun MegaFireScreen() {
                     status = "Solicitud de parada enviada"
                 }, modifier = Modifier.fillMaxWidth()) { Text("Detener grabación") }
                 Text(status)
+                ocrNumber?.let { detected ->
+                    Text("OCR detectado: $detected · ${(ocrConfidence * 100).toInt()}% · $ocrSource")
+                    Text("No se añade al histórico hasta que confirmes que es el último resultado real.")
+                    Button(
+                        enabled = ocrTimestamp > lastConfirmedOcrTimestamp,
+                        onClick = {
+                            try {
+                                store.insert(MegaFireSpin(detected, emptyList(), ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed"))
+                                lastConfirmedOcrTimestamp = ocrTimestamp
+                                spinCount = store.count()
+                                analyze()
+                                status = "Resultado OCR $detected confirmado y añadido al histórico"
+                            } catch (e: Exception) { status = "No se pudo confirmar OCR: " + e.message }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Confirmar resultado $detected") }
+                }
             }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -127,7 +160,8 @@ fun MegaFireScreen() {
                         val item = stats?.optJSONObject(i) ?: return@mapNotNull null
                         Triple(item.optInt("number"), item.optInt("count"), item.optDouble("observed_rate"))
                     }.sortedWith(compareByDescending<Triple<Int,Int,Double>> { it.second }.thenBy { it.first }).take(5)
-                    Text("Mayores frecuencias observadas: " + top.joinToString(" · ") { "${it.first}: ${it.second}" })
+                    Text("Candidatos por frecuencia histórica (no predicción): " + top.joinToString(" · ") { "${it.first}: ${it.second}" })
+                    Text("Selección predictiva validada: ninguna. No hay evidencia de que estos números aumenten la probabilidad del siguiente giro.")
                     Text(result.optString("note"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
             }

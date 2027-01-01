@@ -49,6 +49,13 @@ fun MegaFireScreen() {
     var ocrSource by remember { mutableStateOf("") }
     var ocrFireNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
     var lastConfirmedOcrTimestamp by remember { mutableStateOf(context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getLong("confirmed_timestamp", 0L)) }
+    val manualPrefs = remember { context.getSharedPreferences("mega_fire_manual_session", Context.MODE_PRIVATE) }
+    var manualSessionId by remember {
+        mutableStateOf(manualPrefs.getString("session_id", null) ?: "manual-${System.currentTimeMillis()}")
+    }
+    LaunchedEffect(manualSessionId) {
+        manualPrefs.edit().putString("session_id", manualSessionId).apply()
+    }
 
     val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
@@ -117,7 +124,10 @@ fun MegaFireScreen() {
                         onClick = {
                             try {
                                 val sessionId = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).getString(MegaFireCaptureService.KEY_SESSION_ID, "unknown") ?: "unknown"
-                                val inserted = store.insert(MegaFireSpin(detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(), true, "ocr_confirmed", sessionId))
+                                val inserted = store.insert(MegaFireSpin(
+                                    detected, ocrFireNumbers, ocrTimestamp, ocrConfidence.toDouble(),
+                                    true, "ocr_confirmed", sessionId, ocrFireNumbers.isNotEmpty()
+                                ))
                                 lastConfirmedOcrTimestamp = ocrTimestamp
                                 context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit().putLong("confirmed_timestamp", ocrTimestamp).apply()
                                 spinCount = store.count()
@@ -140,6 +150,11 @@ fun MegaFireScreen() {
                     label = { Text("Número ganador") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = fire, onValueChange = { fire = it.filter { ch -> ch.isDigit() || ch == ',' || ch == ' ' }.take(100) },
                     label = { Text("Números Fire (separados por coma)") }, modifier = Modifier.fillMaxWidth())
+                Text("Sesión manual: $manualSessionId")
+                Button(onClick = {
+                    manualSessionId = "manual-${System.currentTimeMillis()}"
+                    status = "Nueva sesión manual iniciada; los análisis no mezclarán sesiones."
+                }, modifier = Modifier.fillMaxWidth()) { Text("Iniciar nueva sesión manual") }
                 Button(onClick = {
                     val p = pocket.toIntOrNull()
                     val fires = fire.split(',', ' ').filter { it.isNotBlank() }.mapNotNull { it.toIntOrNull() }
@@ -147,7 +162,10 @@ fun MegaFireScreen() {
                         status = "Entrada inválida: usa valores de 0 a 36."
                     } else {
                         try {
-                            val inserted = store.insert(MegaFireSpin(p, fires.distinct(), System.currentTimeMillis(), 1.0, true, "manual"))
+                            val inserted = store.insert(MegaFireSpin(
+                                    p, fires.distinct(), System.currentTimeMillis(), 1.0, true,
+                                    "manual", manualSessionId, true
+                                ))
                             if (inserted) {
                                 pocket = ""; fire = ""; spinCount = store.count(); analyze()
                                 status = "Tirada guardada"
@@ -254,6 +272,7 @@ fun MegaFireScreen() {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Informe estadístico", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                     Text("Muestra válida: ${result.optInt("spins")} · excluidas: ${result.optInt("excluded_unconfirmed")}")
+                    Text("Rondas con datos Fire verificados: ${result.optInt("fire_observations")}")
                     Text("Probabilidad teórica por número: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
                     val pValue = if (result.isNull("chi_square_p_value")) "no disponible (muestra insuficiente)" else "%.4f".format(result.optDouble("chi_square_p_value"))
                     Text("Chi-cuadrado: ${"%.3f".format(result.optDouble("chi_square"))} · p exploratorio: $pValue")

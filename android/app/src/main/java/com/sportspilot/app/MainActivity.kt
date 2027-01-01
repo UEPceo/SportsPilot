@@ -654,7 +654,7 @@ private fun OddsApiConnectionCard() {
             }
             Text("Competición para consultar:", style = MaterialTheme.typography.labelLarge)
             Row(
-                Modifier.fillMaxWidth().then(androidx.compose.foundation.horizontalScroll(androidx.compose.foundation.rememberScrollState())),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FootballCompetitionRegistry.priority.forEach { competition ->

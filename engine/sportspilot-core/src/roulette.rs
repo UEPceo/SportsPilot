@@ -38,7 +38,8 @@ pub struct Analysis {
     pub fire_counts: Vec<u64>,
     pub number_stats: Vec<NumberStat>,
     pub chi_square: f64,
-    pub chi_square_p_value: f64,
+    pub chi_square_p_value: Option<f64>,
+    pub chi_square_valid: bool,
     pub theoretical_probability: f64,
     pub base_straight_up_net_ev: f64,
     pub fire_observations: usize,
@@ -149,7 +150,9 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
             d*d/expected
         }).sum()
     };
-    let p_value = if accepted == 0 { 1.0 } else { gamma_q(18.0, chi/2.0) };
+    // Pearson chi-square asymptotics are not reported when any expected cell count is < 5.
+    let chi_valid = expected >= 5.0;
+    let p_value = if chi_valid { Some(gamma_q(18.0, chi/2.0)) } else { None };
     let number_stats = (0..POCKETS).map(|i| {
         let c = counts[i];
         let (lo,hi) = wilson(c, accepted as u64);
@@ -165,7 +168,7 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
     Ok(Analysis {
         spins: accepted, excluded_unconfirmed: excluded,
         pocket_counts: counts, fire_counts: fire, number_stats,
-        chi_square: chi, chi_square_p_value: p_value,
+        chi_square: chi, chi_square_p_value: p_value, chi_square_valid: chi_valid,
         theoretical_probability: p0,
         // Playtech's stated 29:1 straight-up payout; excludes Fire feature payouts.
         base_straight_up_net_ev: 30.0*p0-1.0,
@@ -192,6 +195,7 @@ mod tests {
         let a=analyze(&[s,u]).unwrap();
         assert_eq!(a.spins,1); assert_eq!(a.excluded_unconfirmed,1);
         assert_eq!(a.pocket_counts[7],1); assert_eq!(a.fire_counts[12],1);
+        assert!(a.chi_square_p_value.is_none());
     }
     #[test] fn invalid_pocket_is_rejected() {
         assert_eq!(analyze(&[spin(37)]).unwrap_err(),"pocket_out_of_range");

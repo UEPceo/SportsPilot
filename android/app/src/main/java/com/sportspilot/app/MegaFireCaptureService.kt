@@ -109,8 +109,9 @@ class MegaFireCaptureService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-            frameWidth = metrics.widthPixels and -2
-            frameHeight = metrics.heightPixels and -2
+            val captureScale = minOf(1f, 720f / metrics.widthPixels.toFloat())
+            frameWidth = (metrics.widthPixels * captureScale).toInt() and -2
+            frameHeight = (metrics.heightPixels * captureScale).toInt() and -2
             val density = metrics.densityDpi
 
             val dir = getExternalFilesDir("MegaFire") ?: filesDir

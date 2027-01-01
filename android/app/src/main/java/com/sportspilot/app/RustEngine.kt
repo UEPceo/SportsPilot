@@ -7,4 +7,6 @@ object RustEngine {
     external fun evaluateInPlay(requestJson: String): String
     /** Descriptive Mega Fire statistics; never a future-spin predictor. */
     external fun analyzeRoulette(spinsJson: String): String
+    /** Reproducible synthetic null simulation; not a betting forecast. */
+    external fun simulateRoulette(configJson: String): String
 }

@@ -52,3 +52,11 @@ The current global Pearson chi-square screen is only reported when every expecte
 Pre-register a fixed discovery batch and a separate confirmation batch before examining results. Screen the discovery batch once; if it suggests non-uniformity, freeze the candidate hypothesis and test it on a later untouched batch. Require effect size, uncertainty, operational stability and prospective replication. Do not rank 37 pockets and then report the most extreme one without multiplicity correction. Never use the same sample both to discover and confirm a bias.
 
 The UI must continue to label frequency leaders as descriptive. No number is promoted to a suggested bet from historical counts alone. An exploitable bias claim requires a persistent, independently replicated physical/mechanical or RNG deviation and a complete net-payoff model including the Fire rules, stake limits and all costs.
+
+
+## Data integrity and session isolation (v3)
+- SQLite schema v2 adds a session identifier and a unique event key. Re-confirming the same OCR event in the same capture session is ignored rather than counted twice.
+- Existing v1 databases are migrated in place: prior records receive the `legacy` session label and stable legacy event keys. No user data is intentionally discarded.
+- A capture session receives a fresh local session identifier when MediaProjection starts. OCR-confirmed records carry that identifier.
+- The current analysis selects the most recently recorded session and does not pool counts across different capture sessions. Manual records use the `manual` session label.
+- Session isolation is essential: mixing different tables, game variants or sessions can manufacture apparent non-uniformity. A future UI step should let the operator explicitly choose a session before analysis; current default is latest session only.

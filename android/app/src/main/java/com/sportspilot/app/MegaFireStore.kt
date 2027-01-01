@@ -75,7 +75,14 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
     @Synchronized fun count(): Int {
         readableDatabase.rawQuery("SELECT COUNT(*) FROM spins", null).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
     }
-    @Synchronized fun topNumbers(limit: Int = 3): List<Pair<Int, Int>> {
+    @Synchronized fun latestSessionCount(): Int {
+        val sessionId = latestSessionId() ?: return 0
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM spins WHERE confirmed=1 AND session_id=?",
+            arrayOf(sessionId)
+        ).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+    @Synchronized fun topNumbers(limit: Int = 5): List<Pair<Int, Int>> {
         val counts = IntArray(37)
         val sessionId = latestSessionId() ?: return emptyList()
         readableDatabase.rawQuery(
@@ -84,6 +91,9 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
         ).use { c ->
             while (c.moveToNext()) counts[c.getInt(0)] = c.getInt(1)
         }
-        return counts.indices.map { it to counts[it] }.sortedWith(compareByDescending<Pair<Int,Int>> { it.second }.thenBy { it.first }).take(limit)
+        return counts.indices.map { it to counts[it] }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Int,Int>> { it.second }.thenBy { it.first })
+            .take(limit)
     }
 }

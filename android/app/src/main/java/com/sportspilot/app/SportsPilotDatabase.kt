@@ -317,6 +317,9 @@ interface SportsPilotDao {
     @Query("SELECT * FROM fixtures WHERE sportId = :sportId ORDER BY lastSeenAtMs DESC")
     suspend fun fixturesForSport(sportId: String): List<FixtureRecord>
 
+    @Query("SELECT * FROM fixtures WHERE fixtureId = :fixtureId LIMIT 1")
+    suspend fun fixtureById(fixtureId: String): FixtureRecord?
+
     @Query("SELECT * FROM markets WHERE fixtureId = :fixtureId ORDER BY marketId")
     suspend fun marketsForFixture(fixtureId: String): List<MarketRecord>
 

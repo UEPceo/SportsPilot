@@ -16,6 +16,7 @@ def test_parse_legacy_v_format_with_half_time_score() -> None:
     assert row["home_goals"] == 0
     assert row["away_goals"] == 1
     assert row["last_updated"] is None
+    assert row["competition_code"] == "PD"
     assert str(row["utc_date"]).endswith("Z")
 
 

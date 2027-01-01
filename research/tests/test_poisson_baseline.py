@@ -54,7 +54,8 @@ def test_poisson_baseline_returns_normalized_probabilities_and_provenance():
     assert prediction.training_matches == 8
     assert prediction.home_history_matches == 2
     assert prediction.away_history_matches == 3
-    assert prediction.model_id == "poisson_venue_baseline_v1"
+    assert prediction.model_id == "poisson_venue_baseline_v1:PD"
+    assert prediction.competition_code == "PD"
 
 
 def test_baseline_rejects_missing_venue_history_and_future_information():
@@ -70,3 +71,29 @@ def test_baseline_rejects_invalid_decision_and_team_identity():
         predict_1x2_poisson_baseline(history(), 1, 1, AS_OF)
     with pytest.raises(ValueError, match="timezone-aware"):
         derive_venue_rates(history(), datetime(2026, 12, 31, 12))
+
+
+def test_baseline_prediction_isolated_by_competition():
+    mixed = history() + [
+        MatchResult(
+            match.match_id + 100,
+            match.utc_date,
+            match.status,
+            match.matchday,
+            match.home_team_id,
+            match.home_team,
+            match.away_team_id,
+            match.away_team,
+            match.home_goals,
+            match.away_goals,
+            match.last_updated,
+            "PL",
+        )
+        for match in history()
+    ]
+    prediction = predict_1x2_poisson_baseline(
+        mixed, 1, 2, AS_OF, competition_code="PL"
+    )
+    assert prediction.competition_code == "PL"
+    assert prediction.model_id == "poisson_venue_baseline_v1:PL"
+    assert prediction.training_matches == 8

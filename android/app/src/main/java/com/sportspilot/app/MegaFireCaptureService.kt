@@ -180,7 +180,11 @@ class MegaFireCaptureService : Service() {
                             val signature = history.take(12).joinToString(",") { it.first.toString() }
                             val timestamp = System.currentTimeMillis()
                             latestOcrLabel = "$number · ${(confidence * 100).toInt()}% · historial Bwin"
-                            if (signature != lastHistorySignature && signature.isNotBlank()) {
+                            if (signature.isNotBlank() && lastHistorySignature.isBlank()) {
+                                // Establish a baseline; do not pair an already-visible old result with a new Fire reveal.
+                                lastHistorySignature = signature
+                                latestOcrLabel = "Historial sincronizado · esperando nuevo giro"
+                            } else if (signature.isNotBlank() && signature != lastHistorySignature) {
                                 lastHistorySignature = signature
                                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                     .putInt(KEY_NUMBER, number).putFloat(KEY_CONFIDENCE, confidence)

@@ -1,0 +1,25 @@
+# Implementation status
+
+Statuses: IMPLEMENTED, TESTED, PARTIAL, DESIGNED, BLOCKED, UNVERIFIED.
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| Repository foundation | IMPLEMENTED | Rust workspace, Android project, Python package and CI |
+| Rust probability/value | IMPLEMENTED | Odds, overround, no-vig, EV and conservative probability |
+| Rust strategy evaluator | PARTIAL | Eligibility, identity, quote freshness, uncertainty haircut and net-EV ranking; no predictive sport models |
+| Rust Android FFI | PARTIAL | JSON contract, JNI bridge and Gradle native build for arm64-v8a/x86_64; device smoke test pending |
+| Model registry | PARTIAL | Room v2 immutable model/version identity, explicit approval/revocation, OOS sample/window, Brier/ECE and positive net-yield lower-bound gates; no validated production model registered |
+| Prediction provenance | PARTIAL | Room records model/version, event/market/selection, probability uncertainty, feature payload/source IDs/as-of timestamps and quote key; SHA-256 integrity and transactional model/quote/snapshot recheck; no prediction generator or external feature feed |
+| Python match diagnostic | PARTIAL | As-of feature filtering, source provenance, stale/future/late exclusion, missing-field and conflict reporting; no provider clients or persistence |
+| Bwin Sports API V2 | PARTIAL | Android/Python read-only clients; Android Keystore; Room persistence for sports/events/markets/current odds/snapshots/sync cursor; WorkManager periodic ingestion with backoff; no approved account credentials or real API validation |
+| Python decision review | PARTIAL | Evidence-backed multi-label review; not connected to persisted Android PAPER bets |
+| Python quantitative metrics | PARTIAL | Brier, log loss, calibration bins and ECE; no real-data calibration evidence |
+| Segmented learner | PARTIAL | Reconciled closed records segmented by sport, market, model and version; no persistent training pipeline |
+| Risk/portfolio/PAPER | PARTIAL | Kelly, drawdown, risk buckets and temporal stake/loss/streak guards; no durable reservation or persistent breaker |
+| Ledger/reconciliation | PARTIAL | In-memory Rust ledger; Room provider-data persistence exists, but betting ledger, settlement and balance reconciliation remain pending |
+| Sports data providers | BLOCKED | No Entain partner approval or credentials; only offline/mocked tests available |
+| Android runtime | PARTIAL | Compose shell, WorkManager ingestion, Room model/prediction registry and JNI gateway; no complete PAPER lifecycle or foreground low-latency session |
+| Continuous PAPER | BLOCKED | No validated production sport model, durable exposure reservation or PAPER ledger; no simulated bets are created |
+| LIVE | BLOCKED | Deliberately unavailable |
+
+Model approval defaults (500 OOS observations, 30-day OOS window, Brier ≤0.24, ECE ≤0.05 and positive 95% lower net-yield bound) are conservative initial gates, not empirical proof. No model is currently registered or approved. Android Bwin ingestion is not validated against an authorized account or physical device; WorkManager periodic execution is at least 15 minutes, not real-time. No real odds, end-to-end PAPER betting flow or profitability are claimed.

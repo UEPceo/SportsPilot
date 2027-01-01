@@ -1,0 +1,19 @@
+# Competitive strategy engine
+
+## Objective
+Select only opportunities with positive conservative net expected value (EV), using probability after an uncertainty haircut and after explicit per-unit costs. The strategy ranks eligible opportunities; it does not place bets or allocate bankroll.
+
+## Decision pipeline
+1. Normalize event, market, selection and bookmaker identities.
+2. Require an eligible model/version and a quote whose source timestamp is not in the future and whose age is within the market-specific freshness limit.
+3. Validate probability, uncertainty, odds, costs and minimum net-EV threshold.
+4. Compute conservative probability: p_lower = clamp(p_model - z * standard_error, 0, 1).
+5. Compute net EV using conservative probability and known costs. Unknown mandatory costs or incomplete market identity block eligibility upstream.
+6. Rank eligible candidates by conservative net EV, breaking ties by fresher quote.
+7. Pass the candidate to Risk Engine and portfolio authorization. Ranking never bypasses risk controls.
+
+## Research path
+Start with interpretable per-sport/per-market baselines. Add feature-based models only when they beat the baseline on chronological OOS data. Compare calibration, Brier/log loss, net ROI, CLV, drawdown and coverage with confidence intervals and segment results. Use market-implied no-vig probabilities as a benchmark, not ground truth. Never infer edge from raw hit rate.
+
+## Current implementation boundary
+The Rust core includes a deterministic candidate evaluator and ranking primitive: model eligibility, identity, quote freshness, uncertainty-adjusted probability and minimum net EV. Sport-specific predictive models, live feeds, bookmaker execution, staking, persistence and validated profitability are not implemented. Risk Engine remains a separate mandatory gate.

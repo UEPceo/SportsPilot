@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sportspilot-research"
+version = "0.1.0"
+description = "Offline quantitative research and temporal validation for SportsPilot"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "pandas>=2.1", "scipy>=1.11", "scikit-learn>=1.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+
+[tool.setuptools.packages.find]
+where = ["research"]
+
+[tool.pytest.ini_options]
+testpaths = ["research/tests"]
+pythonpath = ["research"]
+
+[tool.ruff]
+line-length = 100

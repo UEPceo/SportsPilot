@@ -1,0 +1,2 @@
+# Android runtime
+The app is a native Kotlin/Compose shell targeting Android API 26+. Continuous operation is constrained by Android power management and process lifecycle. WorkManager is appropriate for deferrable work; a foreground service is justified only for user-visible ongoing operation and must comply with Android restrictions. No 24/7 guarantee is made. Runtime controller, boot recovery, persistence and service are not yet implemented.

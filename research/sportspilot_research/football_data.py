@@ -9,10 +9,11 @@ from datetime import UTC, date, datetime
 from threading import Lock
 from typing import Any
 
-from .competitions import get_free_competition
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+from .competitions import get_free_competition
 
 
 BASE_URL = "https://api.football-data.org/v4"

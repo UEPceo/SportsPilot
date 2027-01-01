@@ -80,7 +80,11 @@ object ReferenceConsensusEngine {
         }
         val timestamps = candidates.filter { it.bookmakerKey.lowercase() in sources }
             .mapNotNull { it.marketUpdatedAtMs }
-        if (timestamps.isEmpty() || timestamps.max() - timestamps.min() > maximumTimestampSkewMs) {
+        val minimumTimestamp = timestamps.minOrNull()
+            ?: return rejected("missing_reference_timestamp", sources)
+        val maximumTimestamp = timestamps.maxOrNull()
+            ?: return rejected("missing_reference_timestamp", sources)
+        if (maximumTimestamp - minimumTimestamp > maximumTimestampSkewMs) {
             return rejected("reference_timestamp_skew_exceeded", sources)
         }
         val modelProbabilities = listOf(

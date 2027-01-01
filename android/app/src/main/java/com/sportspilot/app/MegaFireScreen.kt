@@ -1,0 +1,136 @@
+package com.sportspilot.app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+@Composable
+fun MegaFireScreen() {
+    val context = LocalContext.current
+    val store = remember { MegaFireStore(context) }
+    var pocket by remember { mutableStateOf("") }
+    var fire by remember { mutableStateOf("") }
+    var report by remember { mutableStateOf<JSONObject?>(null) }
+    var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
+    var spinCount by remember { mutableStateOf(store.count()) }
+
+    val captureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val service = Intent(context, MegaFireCaptureService::class.java).apply {
+                action = MegaFireCaptureService.ACTION_START
+                putExtra(MegaFireCaptureService.EXTRA_RESULT_CODE, result.resultCode)
+                putExtra(MegaFireCaptureService.EXTRA_DATA, result.data)
+            }
+            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
+            status = "Grabación solicitada · comprueba la notificación de Android"
+        } else status = "Captura cancelada por el usuario"
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) { spinCount = store.count(); delay(2500) }
+    }
+
+    fun analyze() {
+        try {
+            report = JSONObject(RustEngine.analyzeRoulette(store.exportJson()))
+            status = "Análisis actualizado · datos confirmados"
+        } catch (e: Exception) { status = "Error de análisis: ${e.message}" }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("MEGA FIRE BLAZE ROULETTE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+        Text("Registro local y motor estadístico Rust · rueda europea de 37 casillas.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Captura de pantalla", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text("La grabación MP4 se guarda en el almacenamiento privado de SportsPilot. Android solicitará permiso en cada sesión.")
+                Button(onClick = {
+                    if (!Settings.canDrawOverlays(context)) {
+                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        context.startActivity(intent)
+                        status = "Concede permiso para mostrar la superposición y vuelve aquí."
+                    } else {
+                        val manager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                        captureLauncher.launch(manager.createScreenCaptureIntent())
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación + superposición") }
+                Button(onClick = {
+                    context.startService(Intent(context, MegaFireCaptureService::class.java).setAction(MegaFireCaptureService.ACTION_STOP))
+                    status = "Solicitud de parada enviada"
+                }, modifier = Modifier.fillMaxWidth()) { Text("Detener grabación") }
+                Text(status)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Registro de tiradas", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text("Tirada observada (0–36)")
+                OutlinedTextField(value = pocket, onValueChange = { pocket = it.filter(Char::isDigit).take(2) },
+                    label = { Text("Número ganador") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = fire, onValueChange = { fire = it.filter { ch -> ch.isDigit() || ch == ',' || ch == ' ' }.take(100) },
+                    label = { Text("Números Fire (separados por coma)") }, modifier = Modifier.fillMaxWidth())
+                Button(onClick = {
+                    val p = pocket.toIntOrNull()
+                    val fires = fire.split(',', ' ').filter { it.isNotBlank() }.mapNotNull { it.toIntOrNull() }
+                    if (p == null || p !in 0..36 || fires.any { it !in 0..36 }) {
+                        status = "Entrada inválida: usa valores de 0 a 36."
+                    } else {
+                        try {
+                            store.insert(MegaFireSpin(p, fires.distinct(), System.currentTimeMillis(), 1.0, true, "manual"))
+                            pocket = ""; fire = ""; spinCount = store.count(); analyze()
+                        } catch (e: Exception) { status = "No se pudo guardar: ${e.message}" }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Guardar tirada confirmada") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Tiradas guardadas: $spinCount")
+                    Button(onClick = { analyze() }) { Text("Analizar") }
+                }
+            }
+        }
+        report?.let { result ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Informe estadístico", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    Text("Muestra válida: ${result.optInt("spins")} · excluidas: ${result.optInt("excluded_unconfirmed")}")
+                    Text("Probabilidad teórica por número: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
+                    Text("Chi-cuadrado: ${"%.3f".format(result.optDouble("chi_square"))} · p exploratorio: ${"%.4f".format(result.optDouble("chi_square_p_value"))}")
+                    Text("EV base del pleno a 29:1: ${"%.2f".format(result.optDouble("base_straight_up_net_ev") * 100)}% (sin bonificaciones Fire)")
+                    val stats = result.optJSONArray("number_stats")
+                    val top = (0 until (stats?.length() ?: 0)).mapNotNull { i ->
+                        val item = stats?.optJSONObject(i) ?: return@mapNotNull null
+                        Triple(item.optInt("number"), item.optInt("count"), item.optDouble("observed_rate"))
+                    }.sortedWith(compareByDescending<Triple<Int,Int,Double>> { it.second }.thenBy { it.first }).take(5)
+                    Text("Mayores frecuencias observadas: " + top.joinToString(" · ") { "${it.first}: ${it.second}" })
+                    Text(result.optString("note"), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Text("Importante: el panel muestra frecuencias históricas. En una rueda justa cada giro es independiente; un número frecuente no tiene más probabilidad en el siguiente giro.")
+    }
+}

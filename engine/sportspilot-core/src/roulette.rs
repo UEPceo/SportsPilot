@@ -34,6 +34,17 @@ pub struct NumberStat {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct FireNumberStat {
+    pub number: u8,
+    pub fire_hits: u64,
+    pub observed_rate: f64,
+    pub posterior_rate: f64,
+    pub wilson_low: f64,
+    pub wilson_high: f64,
+    pub lift_vs_baseline: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct Analysis {
     pub spins: usize,
     pub excluded_unconfirmed: usize,
@@ -46,6 +57,8 @@ pub struct Analysis {
     pub theoretical_probability: f64,
     pub base_straight_up_net_ev: f64,
     pub fire_observations: usize,
+    pub fire_baseline_probability: f64,
+    pub fire_number_stats: Vec<FireNumberStat>,
     pub edge_screen: EdgeScreen,
     pub note: String,
 }
@@ -167,6 +180,38 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
         }
     }
 
+    // Fire incidence is analysed separately from winning-pocket frequency.
+    // Unknown/unverified Fire OCR rows are excluded, never interpreted as zero.
+    let fire_trials = fire_observations as f64;
+    let fire_total = fire.iter().sum::<u64>() as f64;
+    let fire_baseline_probability = if fire_trials > 0.0 {
+        (fire_total / (fire_trials * POCKETS as f64)).clamp(0.0, 1.0)
+    } else { 0.0 };
+    // Weak Beta prior (effective sample size 74) shrinks noisy per-pocket rates
+    // toward the observed table-wide Fire incidence; this is ranking for review,
+    // not a forecast. Wilson intervals remain unshrunk and expose uncertainty.
+    let prior_strength = 74.0;
+    let fire_number_stats = (0..POCKETS).map(|i| {
+        let hits = fire[i];
+        let observed_rate = if fire_observations > 0 { hits as f64 / fire_trials } else { 0.0 };
+        let posterior_rate = if fire_observations > 0 {
+            (hits as f64 + fire_baseline_probability * prior_strength)
+                / (fire_trials + prior_strength)
+        } else { 0.0 };
+        let (wilson_low, wilson_high) = wilson(hits, fire_observations as u64);
+        FireNumberStat {
+            number: i as u8,
+            fire_hits: hits,
+            observed_rate,
+            posterior_rate,
+            wilson_low,
+            wilson_high,
+            lift_vs_baseline: if fire_baseline_probability > 0.0 {
+                observed_rate / fire_baseline_probability - 1.0
+            } else { 0.0 },
+        }
+    }).collect::<Vec<_>>();
+
     let n = accepted as f64;
     let p0 = 1.0/POCKETS as f64;
     let expected = n*p0;
@@ -231,6 +276,8 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
         // Playtech's stated 29:1 straight-up payout; excludes Fire feature payouts.
         base_straight_up_net_ev: 30.0*p0-1.0,
         fire_observations,
+        fire_baseline_probability,
+        fire_number_stats,
         edge_screen,
         note: "Descriptive only. Past frequency does not alter the next spin probability. P-value is exploratory and must be adjusted for repeated testing; Fire feature EV is not included.".to_string(),
     })
@@ -257,6 +304,30 @@ mod tests {
         assert!(a.chi_square_p_value.is_none());
     }
 
+
+    #[test]
+    fn fire_rank_uses_only_verified_rows_and_shrinks_small_samples() {
+        let mut data = Vec::new();
+        for i in 0..40 {
+            let mut row = spin((i % 37) as u8);
+            row.fire_confirmed = true;
+            row.fire_numbers = if i < 12 { vec![7, 11] } else { vec![3, 9] };
+            data.push(row);
+        }
+        let mut unknown = spin(5);
+        unknown.fire_numbers = vec![7];
+        unknown.fire_confirmed = false;
+        data.push(unknown);
+
+        let a = analyze(&data).unwrap();
+        assert_eq!(a.fire_observations, 40);
+        assert_eq!(a.fire_number_stats[7].fire_hits, 12);
+        assert_eq!(a.fire_number_stats[11].fire_hits, 12);
+        assert_eq!(a.fire_number_stats[5].fire_hits, 0);
+        assert!(a.fire_number_stats[7].posterior_rate > a.fire_baseline_probability);
+        assert!(a.fire_number_stats[7].wilson_low < a.fire_number_stats[7].observed_rate);
+        assert!(a.fire_number_stats[7].wilson_high > a.fire_number_stats[7].observed_rate);
+    }
 
     #[test]
     fn unverified_fire_ocr_is_not_counted_as_a_zero_fire_observation() {

@@ -47,6 +47,8 @@ fun MegaFireScreen() {
     var spinCount by remember { mutableStateOf(store.count()) }
     var candidateNumbers by remember { mutableStateOf(store.topNumbers(5)) }
     var candidateSampleSize by remember { mutableStateOf(store.latestSessionCount()) }
+    var liveCandidateNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var liveOcrStatus by remember { mutableStateOf("Esperando lectura OCR de la pantalla") }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
     var ocrConfidence by remember { mutableStateOf(0f) }
     var ocrTimestamp by remember { mutableStateOf(0L) }
@@ -92,6 +94,12 @@ fun MegaFireScreen() {
             val prefs = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE)
             val startupError = prefs.getString(MegaFireCaptureService.KEY_STARTUP_ERROR, "").orEmpty()
             if (startupError.isNotBlank()) status = "Captura no iniciada: $startupError"
+            val liveAt = prefs.getLong(MegaFireCaptureService.KEY_LIVE_OCR_AT, 0L)
+            val liveCsv = prefs.getString(MegaFireCaptureService.KEY_LIVE_HISTORY, "").orEmpty()
+            liveCandidateNumbers = if (liveAt > 0L && System.currentTimeMillis() - liveAt <= 5_000L) {
+                liveCsv.split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..36 }.take(12)
+            } else emptyList()
+            liveOcrStatus = prefs.getString(MegaFireCaptureService.KEY_LIVE_OCR_STATUS, "Esperando lectura OCR de la pantalla").orEmpty()
             val detectedAt = prefs.getLong(MegaFireCaptureService.KEY_TIMESTAMP, 0L)
             if (detectedAt > ocrTimestamp) {
                 ocrTimestamp = detectedAt
@@ -132,6 +140,22 @@ fun MegaFireScreen() {
                     Text("Referencia teórica por número: 2,70% en una ruleta europea justa.")
                 }
                 Text("Son los más frecuentes de la muestra, no predicciones ni apuestas recomendadas. Cada giro es independiente.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lectura en vivo · Chrome / Bwin", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                if (liveCandidateNumbers.isEmpty()) {
+                    Text("Sin fila de historial reconocida en los últimos 5 s. Comprueba que el historial de resultados esté visible en pantalla.")
+                } else {
+                    val liveCounts = liveCandidateNumbers.groupingBy { it }.eachCount().entries
+                        .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                        .take(5)
+                    Text("Candidatos observados en la lectura OCR actual (hasta 12 casillas):")
+                    Text(liveCounts.joinToString("  ·  ") { "${it.key}: ${it.value}" })
+                    Text("Lecturas capturadas: ${liveCandidateNumbers.size} · no es una predicción.")
+                }
+                Text(liveOcrStatus, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
         }
         Card(Modifier.fillMaxWidth()) {

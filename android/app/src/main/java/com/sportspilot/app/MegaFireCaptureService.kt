@@ -241,10 +241,14 @@ class MegaFireCaptureService : Service() {
                             } }
                         }
                         latestOcrLabel = "OCR: ${result.textBlocks.size} bloques · ${numericTokens} tokens 0–36 · fila historial ${history.size}"
-                        if (history.isNotEmpty()) {
-                            latestHistoryNumbers = history.take(12).map { it.first }
-                            latestHistoryAt = System.currentTimeMillis()
-                        }
+                        val observedAt = System.currentTimeMillis()
+                        latestHistoryNumbers = history.take(12).map { it.first }
+                        latestHistoryAt = if (history.isNotEmpty()) observedAt else 0L
+                        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                            .putString(KEY_LIVE_HISTORY, latestHistoryNumbers.joinToString(","))
+                            .putLong(KEY_LIVE_OCR_AT, if (history.isNotEmpty()) observedAt else 0L)
+                            .putString(KEY_LIVE_OCR_STATUS, latestOcrLabel)
+                            .apply()
                         val candidate = history.firstOrNull()
                         if (candidate != null) {
                             val (number, confidence, label) = candidate
@@ -359,10 +363,17 @@ class MegaFireCaptureService : Service() {
         if (tokens.isEmpty()) return emptyList()
 
         val rowTolerance = (height * 0.045f).coerceAtLeast(18f)
-        val rows = tokens.groupBy { token ->
-            (token.third.exactCenterY() / rowTolerance).toInt()
+        val sortedByY = tokens.sortedBy { it.third.exactCenterY() }
+        val rows = mutableListOf<MutableList<Triple<Int, Float, android.graphics.Rect>>>()
+        for (token in sortedByY) {
+            val y = token.third.exactCenterY()
+            val matchingRow = rows.lastOrNull()?.takeIf { row ->
+                val rowCenter = row.map { it.third.exactCenterY() }.average().toFloat()
+                kotlin.math.abs(y - rowCenter) <= rowTolerance
+            }
+            if (matchingRow == null) rows.add(mutableListOf(token)) else matchingRow.add(token)
         }
-        val bestRow = rows.values
+        val bestRow = rows
             .filter { it.size in 3..20 }
             .maxWithOrNull(compareBy<List<Triple<Int, Float, android.graphics.Rect>>> { it.size }
                 .thenBy { row -> row.map { it.third.exactCenterY() }.average() })
@@ -463,6 +474,9 @@ class MegaFireCaptureService : Service() {
         const val KEY_HISTORY = "history"
         const val KEY_SESSION_ID = "session_id"
         const val KEY_STARTUP_ERROR = "startup_error"
+        const val KEY_LIVE_HISTORY = "live_history"
+        const val KEY_LIVE_OCR_AT = "live_ocr_at"
+        const val KEY_LIVE_OCR_STATUS = "live_ocr_status"
         private const val TAG = "MegaFireCapture"
     }
 }

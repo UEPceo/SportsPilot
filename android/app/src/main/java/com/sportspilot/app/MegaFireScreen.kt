@@ -8,6 +8,7 @@ import android.media.projection.MediaProjectionConfig
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,10 @@ fun MegaFireScreen() {
     var holdoutMatrix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
+    var candidateNumbers by remember { mutableStateOf(store.topNumbers(5)) }
+    var candidateSampleSize by remember { mutableStateOf(store.latestSessionCount()) }
+    var liveCandidateNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var liveOcrStatus by remember { mutableStateOf("Esperando lectura OCR de la pantalla") }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
     var ocrConfidence by remember { mutableStateOf(0f) }
     var ocrTimestamp by remember { mutableStateOf(0L) }
@@ -66,17 +71,35 @@ fun MegaFireScreen() {
                 putExtra(MegaFireCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                 putExtra(MegaFireCaptureService.EXTRA_DATA, result.data)
             }
-            if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
-            status = "Grabación solicitada · comprueba la notificación de Android"
+            try {
+                context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit()
+                    .remove(MegaFireCaptureService.KEY_STARTUP_ERROR).apply()
+                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(service) else context.startService(service)
+                status = "Grabación solicitada · comprueba la notificación de Android"
+            } catch (failure: Exception) {
+                Log.e("MegaFireScreen", "Unable to launch capture foreground service", failure)
+                val message = "${failure.javaClass.simpleName}: ${failure.message ?: "sin detalle"}"
+                context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(MegaFireCaptureService.KEY_STARTUP_ERROR, "lanzamiento: $message").apply()
+                status = "Android no ha podido iniciar la captura: $message"
+            }
         } else status = "Captura cancelada por el usuario"
     }
 
     LaunchedEffect(Unit) {
         while (true) {
             spinCount = store.count()
+            candidateNumbers = store.topNumbers(5)
+            candidateSampleSize = store.latestSessionCount()
             val prefs = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE)
             val startupError = prefs.getString(MegaFireCaptureService.KEY_STARTUP_ERROR, "").orEmpty()
             if (startupError.isNotBlank()) status = "Captura no iniciada: $startupError"
+            val liveAt = prefs.getLong(MegaFireCaptureService.KEY_LIVE_OCR_AT, 0L)
+            val liveCsv = prefs.getString(MegaFireCaptureService.KEY_LIVE_HISTORY, "").orEmpty()
+            liveCandidateNumbers = if (liveAt > 0L && System.currentTimeMillis() - liveAt <= 5_000L) {
+                liveCsv.split(",").mapNotNull { it.toIntOrNull() }.filter { it in 0..36 }.take(12)
+            } else emptyList()
+            liveOcrStatus = prefs.getString(MegaFireCaptureService.KEY_LIVE_OCR_STATUS, "Esperando lectura OCR de la pantalla").orEmpty()
             val detectedAt = prefs.getLong(MegaFireCaptureService.KEY_TIMESTAMP, 0L)
             if (detectedAt > ocrTimestamp) {
                 ocrTimestamp = detectedAt
@@ -93,6 +116,8 @@ fun MegaFireScreen() {
     fun analyze() {
         try {
             val sessionId = store.latestSessionId()
+            candidateNumbers = store.topNumbers(5)
+            candidateSampleSize = store.latestSessionCount()
             report = JSONObject(RustEngine.analyzeRoulette(store.exportJson(sessionId)))
             status = if (sessionId == null) "Sin tiradas confirmadas" else "Análisis de sesión $sessionId · datos confirmados · sin mezclar sesiones"
         } catch (e: Exception) { status = "Error de análisis: ${e.message}" }
@@ -101,6 +126,38 @@ fun MegaFireScreen() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("MEGA FIRE BLAZE ROULETTE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
         Text("Registro local y motor estadístico Rust · rueda europea de 37 casillas.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Candidatos observacionales · últimos datos confirmados", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                if (candidateNumbers.isEmpty()) {
+                    Text("Sin candidatos todavía. Confirma resultados OCR o registra tiradas para construir la muestra.")
+                } else {
+                    Text("Muestra de la sesión actual: $candidateSampleSize tiradas confirmadas")
+                    candidateNumbers.forEachIndexed { index, item ->
+                        val rate = if (candidateSampleSize > 0) item.second * 100.0 / candidateSampleSize else 0.0
+                        Text("${index + 1}. Número ${item.first} · ${item.second} apariciones · ${"%.1f".format(rate)}% observado")
+                    }
+                    Text("Referencia teórica por número: 2,70% en una ruleta europea justa.")
+                }
+                Text("Son los más frecuentes de la muestra, no predicciones ni apuestas recomendadas. Cada giro es independiente.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Lectura en vivo · Chrome / Bwin", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                if (liveCandidateNumbers.isEmpty()) {
+                    Text("Sin fila de historial reconocida en los últimos 5 s. Comprueba que el historial de resultados esté visible en pantalla.")
+                } else {
+                    val liveCounts = liveCandidateNumbers.groupingBy { it }.eachCount().entries
+                        .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                        .take(5)
+                    Text("Candidatos observados en la lectura OCR actual (hasta 12 casillas):")
+                    Text(liveCounts.joinToString("  ·  ") { "${it.key}: ${it.value}" })
+                    Text("Lecturas capturadas: ${liveCandidateNumbers.size} · no es una predicción.")
+                }
+                Text(liveOcrStatus, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Captura de pantalla", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
@@ -119,7 +176,12 @@ fun MegaFireScreen() {
                         } else {
                             manager.createScreenCaptureIntent()
                         }
-                        captureLauncher.launch(captureIntent)
+                        try {
+                            captureLauncher.launch(captureIntent)
+                        } catch (failure: Exception) {
+                            Log.e("MegaFireScreen", "Unable to request screen capture permission", failure)
+                            status = "No se pudo abrir el permiso de captura: ${failure.javaClass.simpleName}: ${failure.message}"
+                        }
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación + superposición") }
                 Button(onClick = {

@@ -45,8 +45,8 @@ fun MegaFireScreen() {
     var holdoutMatrix by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var status by remember { mutableStateOf("Preparado · Mega Fire Blaze Roulette") }
     var spinCount by remember { mutableStateOf(store.count()) }
-    var candidateNumbers by remember { mutableStateOf(store.topNumbers(5)) }
-    var candidateSampleSize by remember { mutableStateOf(store.latestSessionCount()) }
+    var candidateNumbers by remember { mutableStateOf(store.topFireNumbers(5)) }
+    var candidateSampleSize by remember { mutableStateOf(store.latestSessionFireObservationCount()) }
     var liveCandidateNumbers by remember { mutableStateOf<List<Int>>(emptyList()) }
     var liveOcrStatus by remember { mutableStateOf("Esperando lectura OCR de la pantalla") }
     var ocrNumber by remember { mutableStateOf<Int?>(null) }
@@ -89,8 +89,8 @@ fun MegaFireScreen() {
     LaunchedEffect(Unit) {
         while (true) {
             spinCount = store.count()
-            candidateNumbers = store.topNumbers(5)
-            candidateSampleSize = store.latestSessionCount()
+            candidateNumbers = store.topFireNumbers(5)
+            candidateSampleSize = store.latestSessionFireObservationCount()
             val prefs = context.getSharedPreferences(MegaFireCaptureService.PREFS, Context.MODE_PRIVATE)
             val startupError = prefs.getString(MegaFireCaptureService.KEY_STARTUP_ERROR, "").orEmpty()
             if (startupError.isNotBlank()) status = "Captura no iniciada: $startupError"
@@ -128,18 +128,18 @@ fun MegaFireScreen() {
         Text("Registro local y motor estadístico Rust · rueda europea de 37 casillas.")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Candidatos observacionales · últimos datos confirmados", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                Text("Candidatos Fire observacionales · datos confirmados", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                 if (candidateNumbers.isEmpty()) {
-                    Text("Sin candidatos todavía. Confirma resultados OCR o registra tiradas para construir la muestra.")
+                    Text("Sin candidatos Fire todavía. Confirma resultados con números Fire o registra tiradas verificadas.")
                 } else {
-                    Text("Muestra de la sesión actual: $candidateSampleSize tiradas confirmadas")
+                    Text("Muestra de la sesión actual: $candidateSampleSize rondas con Fire confirmado")
                     candidateNumbers.forEachIndexed { index, item ->
                         val rate = if (candidateSampleSize > 0) item.second * 100.0 / candidateSampleSize else 0.0
-                        Text("${index + 1}. Número ${item.first} · ${item.second} apariciones · ${"%.1f".format(rate)}% observado")
+                        Text("${index + 1}. Fire ${item.first} · ${item.second} apariciones · ${"%.1f".format(rate)}% de rondas")
                     }
-                    Text("Referencia teórica por número: 2,70% en una ruleta europea justa.")
+                    Text("Frecuencia descriptiva; no implica mayor probabilidad en el siguiente giro.")
                 }
-                Text("Son los más frecuentes de la muestra, no predicciones ni apuestas recomendadas. Cada giro es independiente.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text("Ranking histórico de números Fire confirmados; no son predicciones ni apuestas recomendadas.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
         }
         Card(Modifier.fillMaxWidth()) {

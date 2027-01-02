@@ -41,6 +41,8 @@ pub struct FireNumberStat {
     pub posterior_rate: f64,
     pub wilson_low: f64,
     pub wilson_high: f64,
+    pub familywise_wilson_low: f64,
+    pub familywise_wilson_high: f64,
     pub lift_vs_baseline: f64,
 }
 
@@ -63,15 +65,25 @@ pub struct Analysis {
     pub note: String,
 }
 
-fn wilson(k: u64, n: u64) -> (f64, f64) {
+fn wilson_with_z(k: u64, n: u64, z: f64) -> (f64, f64) {
     if n == 0 { return (0.0, 1.0); }
-    let z = 1.959_963_984_540_054_f64;
     let nf = n as f64;
     let p = k as f64 / nf;
     let d = 1.0 + z*z/nf;
     let center = (p + z*z/(2.0*nf))/d;
     let half = z*((p*(1.0-p)/nf + z*z/(4.0*nf*nf)).sqrt())/d;
     ((center-half).max(0.0), (center+half).min(1.0))
+}
+
+fn wilson(k: u64, n: u64) -> (f64, f64) {
+    wilson_with_z(k, n, 1.959_963_984_540_054_f64)
+}
+
+// Bonferroni-adjusted two-sided 95% family-wise intervals for 37 pockets.
+// z=3.21 is slightly conservative for alpha/37 and avoids false discovery
+// from simply ranking the most extreme of 37 noisy estimates.
+fn wilson_familywise(k: u64, n: u64) -> (f64, f64) {
+    wilson_with_z(k, n, 3.21)
 }
 
 // Regularized upper incomplete gamma Q(a,x), used for chi-square survival probability.
@@ -199,6 +211,8 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
                 / (fire_trials + prior_strength)
         } else { 0.0 };
         let (wilson_low, wilson_high) = wilson(hits, fire_observations as u64);
+        let (familywise_wilson_low, familywise_wilson_high) =
+            wilson_familywise(hits, fire_observations as u64);
         FireNumberStat {
             number: i as u8,
             fire_hits: hits,
@@ -206,6 +220,8 @@ pub fn analyze(spins: &[Spin]) -> Result<Analysis, &'static str> {
             posterior_rate,
             wilson_low,
             wilson_high,
+            familywise_wilson_low,
+            familywise_wilson_high,
             lift_vs_baseline: if fire_baseline_probability > 0.0 {
                 observed_rate / fire_baseline_probability - 1.0
             } else { 0.0 },
@@ -327,6 +343,8 @@ mod tests {
         assert!(a.fire_number_stats[7].posterior_rate > a.fire_baseline_probability);
         assert!(a.fire_number_stats[7].wilson_low < a.fire_number_stats[7].observed_rate);
         assert!(a.fire_number_stats[7].wilson_high > a.fire_number_stats[7].observed_rate);
+        assert!(a.fire_number_stats[7].familywise_wilson_low <= a.fire_number_stats[7].wilson_low);
+        assert!(a.fire_number_stats[7].familywise_wilson_high >= a.fire_number_stats[7].wilson_high);
     }
 
     #[test]

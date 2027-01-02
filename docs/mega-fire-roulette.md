@@ -76,3 +76,6 @@ The UI displays the frozen candidate, discovery/holdout sample sizes, holdout hi
 - Fire OCR values can be reviewed and corrected before the operator confirms the winning pocket. The Rust analysis counts Fire observations only when this independent evidence flag is true.
 - Migration v2→v3 defaults historical Fire evidence to unverified because prior schema versions did not preserve whether an empty Fire list meant “none” or “not detected”. Winner history is preserved.
 - Instrumentation coverage verifies v2→v3 migration, preservation of old spins, the new Fire evidence flag, and session-scoped export.
+
+## Fire ranking: multiple-comparison control (v5)
+The per-pocket Fire incidence report now exposes both ordinary Wilson 95% intervals and Bonferroni-adjusted family-wise intervals across all 37 pockets. The adjusted intervals are deliberately wider and reduce the chance of mistaking the largest of 37 noisy estimates for a real effect. Ranking remains exploratory; the intervals do not establish temporal predictability, causal wheel bias or positive net EV. Any candidate must be frozen before prospective collection and tested on a later untouched sample. The current ranking is not a betting signal.

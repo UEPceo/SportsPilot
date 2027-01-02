@@ -377,8 +377,10 @@ fun MegaFireScreen() {
                             Text(
                                 "${item.optInt("number")} · ${item.optInt("fire_hits")} apariciones · " +
                                     "${"%.2f".format(item.optDouble("observed_rate") * 100)}% observado · " +
-                                    "IC95% ${"%.2f".format(item.optDouble("wilson_low") * 100)}–" +
-                                    "${"%.2f".format(item.optDouble("wilson_high") * 100)}%"
+                                    "IC95% individual ${"%.2f".format(item.optDouble("wilson_low") * 100)}–" +
+                                    "${"%.2f".format(item.optDouble("wilson_high") * 100)}% · " +
+                                    "IC95% simultáneo 37 números ${"%.2f".format(item.optDouble("familywise_wilson_low") * 100)}–" +
+                                    "${"%.2f".format(item.optDouble("familywise_wilson_high") * 100)}%"
                             )
                         }
                         Text("El ajuste bayesiano reduce rankings extremos con pocas rondas; no predice qué número será Fire en la próxima ronda.")

@@ -343,6 +343,8 @@ mod tests {
         assert!(a.fire_number_stats[7].posterior_rate > a.fire_baseline_probability);
         assert!(a.fire_number_stats[7].wilson_low < a.fire_number_stats[7].observed_rate);
         assert!(a.fire_number_stats[7].wilson_high > a.fire_number_stats[7].observed_rate);
+        assert!(a.fire_number_stats[7].familywise_wilson_low <= a.fire_number_stats[7].wilson_low);
+        assert!(a.fire_number_stats[7].familywise_wilson_high >= a.fire_number_stats[7].wilson_high);
     }
 
     #[test]

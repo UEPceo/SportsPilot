@@ -123,23 +123,30 @@ fun MegaFireScreen() {
         } catch (e: Exception) { status = "Error de análisis: ${e.message}" }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("MEGA FIRE BLAZE ROULETTE", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-        Text("Registro local y motor estadístico Rust · rueda europea de 37 casillas.")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("MEGA FIRE", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+            Text("Blaze Roulette · análisis de Fire y captura en vivo", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+        }
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Candidatos Fire observacionales · datos confirmados", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Ranking Fire", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    Text("$candidateSampleSize rondas", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                }
                 if (candidateNumbers.isEmpty()) {
-                    Text("Sin candidatos Fire todavía. Confirma resultados con números Fire o registra tiradas verificadas.")
+                    Text("Aún no hay Fire confirmados en esta sesión.", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                    Text("Confirma una lectura OCR o registra una ronda manual para iniciar la muestra.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 } else {
-                    Text("Muestra de la sesión actual: $candidateSampleSize rondas con Fire confirmado")
                     candidateNumbers.forEachIndexed { index, item ->
                         val rate = if (candidateSampleSize > 0) item.second * 100.0 / candidateSampleSize else 0.0
-                        Text("${index + 1}. Fire ${item.first} · ${item.second} apariciones · ${"%.1f".format(rate)}% de rondas")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${index + 1}. Fire ${item.first}", style = androidx.compose.material3.MaterialTheme.typography.bodyLarge)
+                            Text("${item.second} · ${"%.1f".format(rate)}%", style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                        }
                     }
-                    Text("Frecuencia descriptiva; no implica mayor probabilidad en el siguiente giro.")
                 }
-                Text("Ranking histórico de números Fire confirmados; no son predicciones ni apuestas recomendadas.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text("Frecuencia histórica descriptiva; no predice el siguiente giro.", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
         }
         Card(Modifier.fillMaxWidth()) {
@@ -409,6 +416,6 @@ fun MegaFireScreen() {
                 }
             }
         }
-        Text("Importante: el panel muestra frecuencias históricas. En una rueda justa cada giro es independiente; un número frecuente no tiene más probabilidad en el siguiente giro.")
+
     }
 }

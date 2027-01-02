@@ -82,6 +82,30 @@ class MegaFireStore(context: Context) : SQLiteOpenHelper(context, "mega_fire.db"
             arrayOf(sessionId)
         ).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
     }
+    @Synchronized fun latestSessionFireObservationCount(): Int {
+        val sessionId = latestSessionId() ?: return 0
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM spins WHERE confirmed=1 AND fire_confirmed=1 AND session_id=?",
+            arrayOf(sessionId)
+        ).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+    @Synchronized fun topFireNumbers(limit: Int = 5): List<Pair<Int, Int>> {
+        val sessionId = latestSessionId() ?: return emptyList()
+        val counts = IntArray(37)
+        readableDatabase.rawQuery(
+            "SELECT fire_numbers FROM spins WHERE confirmed=1 AND fire_confirmed=1 AND session_id=? ORDER BY timestamp_ms",
+            arrayOf(sessionId)
+        ).use { c ->
+            while (c.moveToNext()) {
+                c.getString(0).split(",").mapNotNull { it.toIntOrNull() }
+                    .filter { it in 0..36 }.distinct().forEach { counts[it]++ }
+            }
+        }
+        return counts.indices.map { it to counts[it] }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Int,Int>> { it.second }.thenBy { it.first })
+            .take(limit)
+    }
     @Synchronized fun topNumbers(limit: Int = 5): List<Pair<Int, Int>> {
         val counts = IntArray(37)
         val sessionId = latestSessionId() ?: return emptyList()

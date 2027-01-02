@@ -69,12 +69,13 @@ class MegaFireCaptureService : Service() {
     private val refresh = object : Runnable {
         override fun run() {
             val liveNumbers = if (System.currentTimeMillis() - latestHistoryAt <= 5_000L) latestHistoryNumbers else emptyList()
-            val liveTop = liveNumbers.groupingBy { it }.eachCount().entries
-                .sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
-                .take(5)
-            val candidates = if (liveTop.isEmpty()) "Esperando lectura del historial Bwin" else
-                liveTop.joinToString("  ") { "${it.key} (${it.value})" }
-            overlay?.text = "MEGA FIRE · OCR EN VIVO · muestra ${liveNumbers.size}\nCANDIDATOS OBSERVADOS: $candidates\nOCR: $latestOcrLabel\nMuestra visual provisional; no predice el siguiente giro"
+            val fireSample = try { MegaFireStore(this@MegaFireCaptureService).latestSessionFireObservationCount() } catch (_: Exception) { 0 }
+            val fireTop = try { MegaFireStore(this@MegaFireCaptureService).topFireNumbers(5) } catch (_: Exception) { emptyList() }
+            val fireCandidates = if (fireTop.isEmpty()) "sin muestra Fire confirmada" else
+                fireTop.joinToString("  ") { "${it.first} (${it.second})" }
+            val liveStatus = if (liveNumbers.isEmpty()) "Historial OCR: sin fila reconocida" else
+                "Historial OCR en vivo: ${liveNumbers.joinToString(" · ")}"
+            overlay?.text = "MEGA FIRE · SPORTS PILOT\nCANDIDATOS FIRE HISTÓRICOS (top 5)\n$fireCandidates\nRondas Fire verificadas: $fireSample\n$liveStatus\nOCR: $latestOcrLabel\nExploratorio; no predice el siguiente giro"
             handler.postDelayed(this, 2000)
         }
     }
@@ -350,38 +351,39 @@ class MegaFireCaptureService : Service() {
      * Select the densest row of roulette-number tokens in the lower 60% of the display.
      */
     private fun findHistoryNumbers(text: Text, width: Int, height: Int): List<Triple<Int, Float, String>> {
-        val tokens = mutableListOf<Triple<Int, Float, android.graphics.Rect>>()
-        for (block in text.textBlocks) for (line in block.lines) for (element in line.elements) {
-            val box = element.boundingBox ?: continue
+        data class Token(val number: Int, val confidence: Float, val box: android.graphics.Rect)
+        val tokens = mutableListOf<Token>()
+        val numberPattern = Regex("(?<![0-9])(?:[0-9]|[1-2][0-9]|3[0-6])(?![0-9])")
+        for (block in text.textBlocks) for (line in block.lines) {
+            val box = line.boundingBox ?: continue
             if (box.exactCenterY() < height * 0.40f) continue
-            val token = element.text.trim()
-            if (!token.matches(Regex("^(?:[0-9]|[1-2][0-9]|3[0-6])$"))) continue
-            val number = token.toIntOrNull() ?: continue
-            val confidence = element.confidence.coerceIn(0f, 1f).takeIf { it > 0f } ?: 0.5f
-            tokens.add(Triple(number, confidence, box))
+            val raw = line.text
+            val matches = numberPattern.findAll(raw).toList()
+            if (matches.isEmpty()) continue
+            // ML Kit often returns an entire roulette history row as one element ("12 7 31...").
+            // Parse the line text as well as individual elements and map token offsets to x positions.
+            for (match in matches) {
+                val number = match.value.toIntOrNull() ?: continue
+                val fraction = (match.range.first.toFloat() / raw.length.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val tokenWidth = (box.width().toFloat() * match.value.length / raw.length.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+                val left = box.left + (box.width() * fraction).toInt()
+                val tokenBox = android.graphics.Rect(left, box.top, (left + tokenWidth).coerceAtMost(box.right), box.bottom)
+                tokens.add(Token(number, 0.75f, tokenBox))
+            }
         }
         if (tokens.isEmpty()) return emptyList()
-
         val rowTolerance = (height * 0.045f).coerceAtLeast(18f)
-        val sortedByY = tokens.sortedBy { it.third.exactCenterY() }
-        val rows = mutableListOf<MutableList<Triple<Int, Float, android.graphics.Rect>>>()
-        for (token in sortedByY) {
-            val y = token.third.exactCenterY()
-            val matchingRow = rows.lastOrNull()?.takeIf { row ->
-                val rowCenter = row.map { it.third.exactCenterY() }.average().toFloat()
-                kotlin.math.abs(y - rowCenter) <= rowTolerance
+        val rows = mutableListOf<MutableList<Token>>()
+        for (token in tokens.sortedBy { it.box.exactCenterY() }) {
+            val row = rows.lastOrNull()?.takeIf { existing ->
+                kotlin.math.abs(token.box.exactCenterY() - existing.map { it.box.exactCenterY() }.average().toFloat()) <= rowTolerance
             }
-            if (matchingRow == null) rows.add(mutableListOf(token)) else matchingRow.add(token)
+            if (row == null) rows.add(mutableListOf(token)) else row.add(token)
         }
-        val bestRow = rows
-            .filter { it.size in 3..20 }
-            .maxWithOrNull(compareBy<List<Triple<Int, Float, android.graphics.Rect>>> { it.size }
-                .thenBy { row -> row.map { it.third.exactCenterY() }.average() })
+        val bestRow = rows.filter { it.size in 3..20 }
+            .maxWithOrNull(compareBy< List<Token> > { it.size }.thenBy { row -> row.map { it.box.exactCenterY() }.average() })
             ?: return emptyList()
-
-        return bestRow.sortedBy { it.third.left }.map {
-            Triple(it.first, it.second, it.first.toString())
-        }.take(12)
+        return bestRow.sortedBy { it.box.left }.map { Triple(it.number, it.confidence, it.number.toString()) }.take(12)
     }
 
     /** Large glyphs in the upper video panel are the Fire reveal; static grid cells are smaller. */

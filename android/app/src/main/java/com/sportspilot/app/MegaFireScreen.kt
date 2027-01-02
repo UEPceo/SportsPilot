@@ -358,8 +358,32 @@ fun MegaFireScreen() {
                     Text("Informe estadístico", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                     Text("Muestra válida: ${result.optInt("spins")} · excluidas: ${result.optInt("excluded_unconfirmed")}")
                     Text("Rondas con datos Fire verificados: ${result.optInt("fire_observations")}")
-                    Text("Rondas con datos Fire verificados: ${result.optInt("fire_observations")}")
-                    Text("Probabilidad teórica por número: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
+                    val fireStats = result.optJSONArray("fire_number_stats")
+                    val fireBaseline = result.optDouble("fire_baseline_probability")
+                    Text("Incidencia Fire media observada: ${"%.2f".format(fireBaseline * 100)}% por número y ronda")
+                    val fireLeaders = (0 until (fireStats?.length() ?: 0)).mapNotNull { i ->
+                        val item = fireStats?.optJSONObject(i) ?: return@mapNotNull null
+                        item
+                    }.sortedWith(
+                        compareByDescending<JSONObject> { it.optDouble("posterior_rate") }
+                            .thenByDescending { it.optInt("fire_hits") }
+                            .thenBy { it.optInt("number") }
+                    ).take(5)
+                    if (result.optInt("fire_observations") == 0) {
+                        Text("Sin muestra Fire verificada: todavía no se pueden evaluar números Fire.")
+                    } else {
+                        Text("Números con mayor tasa Fire ajustada por muestra (solo exploración):")
+                        fireLeaders.forEach { item ->
+                            Text(
+                                "${item.optInt("number")} · ${item.optInt("fire_hits")} apariciones · " +
+                                    "${"%.2f".format(item.optDouble("observed_rate") * 100)}% observado · " +
+                                    "IC95% ${"%.2f".format(item.optDouble("wilson_low") * 100)}–" +
+                                    "${"%.2f".format(item.optDouble("wilson_high") * 100)}%"
+                            )
+                        }
+                        Text("El ajuste bayesiano reduce rankings extremos con pocas rondas; no predice qué número será Fire en la próxima ronda.")
+                    }
+                    Text("Probabilidad teórica por número ganador: ${"%.3f".format(result.optDouble("theoretical_probability") * 100)}%")
                     val pValue = if (result.isNull("chi_square_p_value")) "no disponible (muestra insuficiente)" else "%.4f".format(result.optDouble("chi_square_p_value"))
                     Text("Chi-cuadrado: ${"%.3f".format(result.optDouble("chi_square"))} · p exploratorio: $pValue")
                     Text("EV base del pleno a 29:1: ${"%.2f".format(result.optDouble("base_straight_up_net_ev") * 100)}% (sin bonificaciones Fire)")
